@@ -13,3 +13,4 @@ ban history-comment warn *.cs,*.ts,*.sql comment '(^|[^[:alnum:]_])([Pp]orted|[C
 # pitfall: Counting a repeated feed row twice. -> none: dedupe is a missing step, with no literal to flag
 # pitfall: Filtering by range when the dates have gaps. -> none: a bounds check is right for contiguous dates; needs the date set
 # pitfall: Reading missing stats as zero. -> none: tree hit (Kpis.cs:101) already checks status; rule hits correct code
+# pitfall: Date arithmetic past the last date. -> none: AddDays appears in correct code; the bug is a missing CheckSpan
