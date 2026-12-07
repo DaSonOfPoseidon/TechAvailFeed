@@ -27,7 +27,8 @@
       "longitude": null,
       "gps_precision": "",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     },
     {
       "kind": "job",
@@ -52,7 +53,8 @@
       "longitude": -100.654321,
       "gps_precision": "ROOFTOP",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     },
     {
       "kind": "ticket",
@@ -77,7 +79,8 @@
       "longitude": -100.622222,
       "gps_precision": "PARCEL",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     },
     {
       "kind": "shift",
@@ -102,7 +105,8 @@
       "longitude": null,
       "gps_precision": "",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     },
     {
       "kind": "time_off",
@@ -127,7 +131,8 @@
       "longitude": null,
       "gps_precision": "",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     },
     {
       "kind": "job_unassigned",
@@ -152,7 +157,8 @@
       "longitude": null,
       "gps_precision": "",
       "set_region": null,
-      "incomplete_reason": null
+      "incomplete_reason": null,
+      "secondary_regions": null
     }
   ]
 }

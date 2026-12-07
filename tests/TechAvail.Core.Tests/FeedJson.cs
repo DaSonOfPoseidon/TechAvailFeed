@@ -61,6 +61,7 @@ public static class FeedJson
             ["gps_precision"] = b.GpsPrecision,
             ["set_region"] = b.SetRegion,
             ["incomplete_reason"] = b.IncompleteReason,
+            ["secondary_regions"] = b.SecondaryRegions,
         };
 
     static JsonObject Slot(Slot s) =>

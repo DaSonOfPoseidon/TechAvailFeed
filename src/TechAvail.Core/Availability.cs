@@ -42,6 +42,9 @@ public sealed record TechDay(
 
     // Starts of the booking windows wholly inside the tech's available time (BookableWindows of them).
     public List<DateTime> BookableWindowStarts { get; init; } = [];
+
+    // Current names of the regions the tech also covers, without its own region.
+    public IReadOnlyList<string> SecondaryRegions { get; init; } = [];
 }
 
 public sealed record UnassignedDemand(DateOnly WorkDate, string Region, int Jobs, int Tickets, double Hours);
@@ -405,6 +408,7 @@ public static class Availability
                 {
                     FreeWindowStarts = freeStarts,
                     BookableWindowStarts = bookableStarts,
+                    SecondaryRegions = SecondaryRegionsOf(info),
                 }
             );
         }
@@ -413,6 +417,21 @@ public static class Availability
             .. days.OrderBy(d => d.WorkDate)
                 .ThenBy(d => d.TechName, StringComparer.Ordinal)
                 .ThenBy(d => d.TechId, StringComparer.Ordinal),
+        ];
+    }
+
+    // Old snapshots still carry renamed regions, so names go through CurrentName before the own-region check.
+    static List<string> SecondaryRegionsOf(Block? shift)
+    {
+        if (shift?.SecondaryRegions is not { } raw)
+            return [];
+        var own = InstallAvailability.CurrentName(shift.Region);
+        return
+        [
+            .. raw.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(InstallAvailability.CurrentName)
+                .Where(name => name != own)
+                .Distinct(),
         ];
     }
 

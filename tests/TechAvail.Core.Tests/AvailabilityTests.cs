@@ -224,6 +224,35 @@ public class AvailabilityTests
         Assert.Equal(["10:00", "13:00"], day.Free.Select(s => s.OpenFrom.ToString("HH:mm")));
     }
 
+    [Theory]
+    [InlineData(null, new string[0])]
+    [InlineData("", new string[0])]
+    [InlineData(" South ; ;East;South", new[] { "South", "East" })]
+    [InlineData("North;South", new[] { "South" })]
+    [InlineData("Lamar-Webb City;Nevada-Lamar", new[] { "Nevada-Lamar" })]
+    public void Tech_day_splits_secondary_regions_and_drops_blanks_duplicates_and_its_own(string? raw, string[] expected)
+    {
+        var day = Assert.Single(
+            Availability.TechDays([B("shift", Tuesday, "08:00", "12:00") with { SecondaryRegions = raw }], Early)
+        );
+        Assert.Equal(expected, day.SecondaryRegions);
+    }
+
+    [Fact]
+    public void Tech_day_reads_secondary_regions_from_the_shift_not_work_rows()
+    {
+        var day = Assert.Single(
+            Availability.TechDays(
+                [
+                    B("shift", Tuesday, "08:00", "12:00") with { SecondaryRegions = "South" },
+                    B("job", Tuesday, "08:00", "09:00") with { SecondaryRegions = "East" },
+                ],
+                Early
+            )
+        );
+        Assert.Equal(["South"], day.SecondaryRegions);
+    }
+
     [Fact]
     public void Tech_day_ignores_dead_work_and_counts_jobs_once()
     {

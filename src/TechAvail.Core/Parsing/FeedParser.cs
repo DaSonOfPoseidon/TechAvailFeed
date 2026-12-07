@@ -55,6 +55,7 @@ public static partial class FeedParser
         "gps_precision",
         "set_region",
         "incomplete_reason",
+        "secondary_regions",
     ];
 
     public static readonly string[] BlockKinds =
@@ -239,6 +240,9 @@ public static partial class FeedParser
             SetRegion = values.TryGetValue("set_region", out var setRegion) ? setRegion.Trim() : null,
             IncompleteReason = values.TryGetValue("incomplete_reason", out var reason) && reason.Trim() is { Length: > 0 } code
                 ? code
+                : null,
+            SecondaryRegions = values.TryGetValue("secondary_regions", out var secondary) && secondary.Trim() is { Length: > 0 } names
+                ? names
                 : null,
         };
     }

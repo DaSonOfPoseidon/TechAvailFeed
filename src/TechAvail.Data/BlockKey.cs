@@ -27,7 +27,8 @@ public sealed record BlockKey(
     double? Longitude,
     string? GpsPrecision,
     string? SetRegion,
-    string? IncompleteReason
+    string? IncompleteReason,
+    string? SecondaryRegions
 )
 {
     public static BlockKey From(Block b) =>
@@ -54,7 +55,8 @@ public sealed record BlockKey(
             b.Longitude,
             b.GpsPrecision,
             b.SetRegion,
-            b.IncompleteReason
+            b.IncompleteReason,
+            b.SecondaryRegions
         );
 }
 
