@@ -77,7 +77,7 @@ export class CalendarPage {
       `${cell.free_slots} free 2-hour slots, ${cell.free_hour_slots} 1-hour openings (voice, equipment, MDU)`,
       `${cell.techs_on} techs on, ${cell.techs_off} off`,
       `${cell.jobs} jobs, ${cell.tickets} tickets`,
-      ...(this.state.unit() === 'jobs' && cell.secondary_slots
+      ...(cell.secondary_slots
         ? [
             `${cell.secondary_slots} more 2-hour slots lent by techs whose secondary region this is, from homes with time to spare`,
           ]

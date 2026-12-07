@@ -108,7 +108,7 @@ describe('calendar page', () => {
 });
 
 describe('secondary slots', () => {
-  async function render(url: string): Promise<HTMLElement> {
+  async function render(url: string) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Blank }]),
@@ -140,14 +140,14 @@ describe('secondary slots', () => {
       } satisfies CalendarRange);
     for (let i = 0; i < 5; i++) await Promise.resolve();
     TestBed.tick();
-    return page.nativeElement as HTMLElement;
+    return page;
   }
 
-  const marks = (page: HTMLElement) =>
-    [...page.querySelectorAll('td .secondary')].map((e) => e.textContent?.trim());
+  const marks = (el: HTMLElement) =>
+    [...el.querySelectorAll('td .secondary')].map((e) => e.textContent?.trim());
 
   it('shows +N beside the free windows only in the jobs unit', async () => {
-    const jobs = await render('/calendar?unit=jobs');
+    const jobs = (await render('/calendar?unit=jobs')).nativeElement as HTMLElement;
     // The empty West cell keeps its dash, with the borrowed windows beside it.
     expect(marks(jobs)).toEqual(['+3', '+2']);
     expect(jobs.querySelector('.legend .secondary')?.parentElement?.textContent).toContain(
@@ -156,8 +156,22 @@ describe('secondary slots', () => {
   });
 
   it('shows no marker in the hours unit', async () => {
-    const hours = await render('/calendar');
+    const page = await render('/calendar');
+    const hours = page.nativeElement as HTMLElement;
     expect(marks(hours)).toEqual([]);
     expect(hours.querySelector('.legend .secondary')).toBeNull();
+  });
+
+  it('names the borrowed slots in the tooltip in either unit, since free_slots no longer holds them', async () => {
+    for (const url of ['/calendar', '/calendar?unit=jobs']) {
+      TestBed.resetTestingModule();
+      const page = await render(url);
+      const tooltip = (
+        page.componentInstance as unknown as {
+          tooltip(region: string, date: string, cell: object): string;
+        }
+      ).tooltip('Central MO', '2026-10-10', { ...cap(0, 1), secondary_slots: 3 });
+      expect(tooltip).toContain('3 more 2-hour slots lent by techs whose secondary region');
+    }
   });
 });
