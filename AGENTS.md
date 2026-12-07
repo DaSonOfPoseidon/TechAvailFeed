@@ -35,7 +35,8 @@ or anything CI already checks (build, tests, `dotnet format`, the web lint/forma
 - Cached reads: cache by snapshot id only what a committed snapshot fixes. Anything that changes with ingest
   is keyed on the `FeedChanges` generation, and an ingest write readers see sends `NOTIFY feed_changed` in the
   same transaction.
-- API timestamps are naive local wall-clock times: never convert them through a timezone.
+- API timestamps are naive local wall-clock times: never convert them through a timezone (Core is enforced by
+  `.github/claude-ship/lint`).
 - Never commit `.env` or any credential.
 - Commit subjects and PR titles: one-line Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `ci:`,
   `chore:`, `refactor:`), lower-case imperative.
@@ -50,8 +51,8 @@ Code should explain itself. A comment earns its place only when the code can't s
 
 A one- or two-line summary is fine on a type or member that other files use. Don't restate what the code
 does, narrate its history ("ported from", "as before X"), give examples a name already conveys, or label
-obvious sections. Background longer than a few lines goes in `docs/` (an existing file if one fits, else a
-new one), and the code links it.
+obvious sections (partly enforced by `.github/claude-ship/lint`). Background longer than a few lines goes in
+`docs/` (an existing file if one fits, else a new one), and the code links it.
 
 ### Known pitfalls
 
