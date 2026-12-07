@@ -10,7 +10,7 @@ public class WindowSummaryTests
 
     static DateTime At(DateOnly day, string hhmm) => day.ToDateTime(TimeOnly.Parse(hhmm));
 
-    static Block B(string kind, string start, string end, string tech = "t1", string region = "Carrollton", string skills = "INS", DateOnly? day = null) =>
+    static Block B(string kind, string start, string end, string tech = "t1", string region = "Carrollton", string skills = "INS", DateOnly? day = null, string? secondary = null) =>
         new()
         {
             Kind = kind,
@@ -23,14 +23,15 @@ public class WindowSummaryTests
             Status = "A",
             Region = region,
             Skills = skills,
+            SecondaryRegions = secondary,
         };
 
-    static List<WindowRow> Summary(List<Block> blocks, DateTime? now = null, DateOnly? day = null)
+    static List<WindowRow> Summary(List<Block> blocks, DateTime? now = null, DateOnly? day = null, string? region = null)
     {
         var date = day ?? Thursday;
         var days = Availability.TechDays(blocks, now ?? Early, date, date);
         var demand = blocks.Where(b => b.Kind.EndsWith("_unassigned", StringComparison.Ordinal)).ToList();
-        return WindowSummary.Build(days, demand, [date], now ?? Early);
+        return WindowSummary.Build(days, demand, [date], now ?? Early, region: region);
     }
 
     static WindowRow Row(List<WindowRow> rows, string area, string hhmm) => rows.Single(r => r.Area == area && r.Window == At(r.Date, hhmm));
@@ -127,6 +128,174 @@ public class WindowSummaryTests
         var days = Availability.TechDays([B("shift_tc", "08:00", "17:00", day: Sunday)], Early, Sunday, Sunday, "tc");
         var rows = WindowSummary.Build(days, [], [Sunday], Early, "tc");
         Assert.Equal(["08:00", "10:00", "13:00", "15:00"], rows.Select(r => r.Window.ToString("HH:mm")));
+    }
+
+    // A tech free 8-12 (both morning windows). A booked tech has a job over the same hours, so the area still gets rows.
+    static Block[] Free(string id, string region, string? secondary = null) => [B("shift", "08:00", "12:00", id, region, secondary: secondary)];
+
+    static Block[] Booked(string id, string region) => [B("shift", "08:00", "12:00", id, region), B("job", "08:00", "12:00", id, region)];
+
+    static List<Block> All(params Block[][] groups) => [.. groups.SelectMany(g => g)];
+
+    [Fact]
+    public void A_deficit_row_counts_a_secondary_tech_from_a_home_with_spare()
+    {
+        var rows = Summary(All(Booked("n1", "North"), Free("s1", "South", "North"), Free("s2", "South")));
+        var north = Row(rows, "North", "08:00");
+        var south = Row(rows, "South", "08:00");
+        Assert.Equal((0, 1, 1, false), (north.Available, north.Secondary, north.Net, north.SecondaryCover));
+        Assert.Equal((2, 1, 1), (south.Available, south.Lent, south.Net));
+        Assert.Equal(1, Row(rows, "North", "10:00").Net);
+    }
+
+    [Fact]
+    public void A_home_row_with_net_one_lends_nothing_but_still_covers()
+    {
+        var rows = Summary(All(Booked("n1", "North"), Free("s1", "South", "North")));
+        var north = Row(rows, "North", "08:00");
+        Assert.Equal((0, 0, 0, true), (north.Secondary, north.Net, north.Lent, north.SecondaryCover));
+        Assert.Equal((1, 0), (Row(rows, "South", "08:00").Net, Row(rows, "South", "08:00").Lent));
+    }
+
+    [Fact]
+    public void A_row_with_net_above_zero_borrows_nothing()
+    {
+        var rows = Summary(All(Free("n1", "North"), Free("s1", "South", "North"), Free("s2", "South", "North")));
+        Assert.All(rows.Where(r => r.Area == "North"), r => Assert.Equal((0, 1), (r.Secondary, r.Net)));
+        Assert.All(rows.Where(r => r.Area == "South"), r => Assert.Equal((0, 2), (r.Lent, r.Net)));
+    }
+
+    [Fact]
+    public void More_unassigned_work_than_techs_borrows_every_tech_the_lenders_can_give()
+    {
+        var rows = Summary(
+            All(
+                Free("n1", "North"),
+                [B("job_unassigned", "08:00", "10:00", "", "North"), B("job_unassigned", "08:30", "09:30", "", "North")],
+                Free("s1", "South", "North"),
+                Free("s2", "South", "North"),
+                Free("s3", "South", "North")
+            )
+        );
+        var north = Row(rows, "North", "08:00");
+        Assert.Equal((1, 2, 2, 1), (north.Available, north.Unassigned, north.Secondary, north.Net));
+        // South keeps one tech: its net stays above zero.
+        Assert.Equal((2, 1), (Row(rows, "South", "08:00").Lent, Row(rows, "South", "08:00").Net));
+    }
+
+    [Fact]
+    public void A_tech_lends_to_one_area_and_borrowers_go_in_area_name_order()
+    {
+        var rows = Summary(All(Booked("n1", "North"), Booked("o1", "Oak"), Free("s1", "South", "Oak;North"), Free("s2", "South")));
+        var north = Row(rows, "North", "08:00");
+        var oak = Row(rows, "Oak", "08:00");
+        Assert.Equal((1, 1, false), (north.Secondary, north.Net, north.SecondaryCover));
+        // s1 is spent: Oak gets nothing and no free tech is left to cover it, so it reads FULL.
+        Assert.Equal((0, 0, false), (oak.Secondary, oak.Net, oak.SecondaryCover));
+    }
+
+    [Fact]
+    public void A_row_nobody_lists_has_no_cover()
+    {
+        var rows = Summary(All(Booked("n1", "North"), Free("s1", "South"), Free("s2", "South")));
+        Assert.Equal((0, 0, false), (Row(rows, "North", "08:00").Secondary, Row(rows, "North", "08:00").Net, Row(rows, "North", "08:00").SecondaryCover));
+    }
+
+    [Fact]
+    public void A_tech_only_lends_in_a_window_it_is_free_in()
+    {
+        var rows = Summary(All(Booked("n1", "North"), [B("shift", "08:00", "10:00", "s1", "South", secondary: "North")], Free("s2", "South")));
+        Assert.Equal(1, Row(rows, "North", "08:00").Secondary);
+        Assert.Equal(0, Row(rows, "North", "10:00").Secondary);
+        Assert.False(Row(rows, "North", "10:00").SecondaryCover);
+    }
+
+    [Fact]
+    public void A_window_lent_to_an_area_with_no_row_would_show_nowhere()
+    {
+        var rows = Summary(All(Free("s1", "South", "Nowhere"), Free("s2", "South")));
+        Assert.DoesNotContain(rows, r => r.Area == "Nowhere");
+        Assert.All(rows, r => Assert.Equal((0, 0), (r.Lent, r.Secondary)));
+    }
+
+    [Fact]
+    public void A_secondary_region_inside_a_group_lends_to_the_whole_area()
+    {
+        var rows = Summary(All(Booked("c1", "Columbia Core"), Free("s1", "South", "Jefferson City Area"), Free("s2", "South")));
+        Assert.Equal(1, Row(rows, "Central MO", "08:00").Secondary);
+    }
+
+    [Fact]
+    public void A_region_filter_shows_one_area_but_lends_from_every_area()
+    {
+        var blocks = All(Booked("n1", "North"), Free("s1", "South", "North"), Free("s2", "South"));
+        var filtered = Summary(blocks, region: "North");
+        Assert.All(filtered, r => Assert.Equal("North", r.Area));
+        Assert.Equal(Summary(blocks).Where(r => r.Area == "North"), filtered);
+        Assert.Equal(1, Row(filtered, "North", "08:00").Secondary);
+    }
+
+    [Fact]
+    public void A_territory_filter_inside_a_group_trims_the_shown_area_to_it()
+    {
+        var rows = Summary(All(Free("c1", "Columbia Core"), Free("j1", "Jefferson City Area")), region: "Columbia Core");
+        Assert.Equal(1, Row(rows, "Central MO", "08:00").Available);
+    }
+
+    [Fact]
+    public void Techs_without_secondary_regions_leave_every_row_as_it_was()
+    {
+        var rows = Summary(All(Booked("n1", "North"), Free("s1", "South"), Free("s2", "South")));
+        Assert.All(rows, r => Assert.Equal((0, 0, false), (r.Secondary, r.Lent, r.SecondaryCover)));
+        Assert.Equal(0, Row(rows, "North", "08:00").Net);
+    }
+
+    [Fact]
+    public void A_tc_sunday_lends_on_the_weekday_windows()
+    {
+        var days = Availability.TechDays(
+            [
+                B("shift_tc", "08:00", "10:00", "n1", "North", day: Sunday),
+                B("ticket", "08:00", "10:00", "n1", "North", day: Sunday),
+                B("shift_tc", "08:00", "10:00", "s1", "South", day: Sunday, secondary: "North"),
+                B("shift_tc", "08:00", "10:00", "s2", "South", day: Sunday),
+            ],
+            Early,
+            Sunday,
+            Sunday,
+            "tc"
+        );
+        var rows = WindowSummary.Build(days, [], [Sunday], Early, "tc");
+        Assert.Equal((1, 1), (Row(rows, "North", "08:00").Secondary, Row(rows, "North", "08:00").Net));
+    }
+
+    [Fact]
+    public void An_mdu_tech_moves_its_opening_with_the_loan()
+    {
+        var rows = Summary(
+            All(
+                Booked("n1", "North"),
+                [B("shift", "08:00", "12:00", "s1", "South", skills: "MDU", secondary: "North")],
+                Free("s2", "South")
+            )
+        );
+        Assert.True(Row(rows, "North", "08:00").Mdu);
+        Assert.False(Row(rows, "South", "08:00").Mdu);
+    }
+
+    [Fact]
+    public void A_lender_keeps_the_mdu_opening_of_a_tech_it_still_has()
+    {
+        var rows = Summary(
+            All(
+                Booked("n1", "North"),
+                Free("s1", "South", "North"),
+                [B("shift", "08:00", "12:00", "s2", "South", skills: "MDU")],
+                Free("s3", "South")
+            )
+        );
+        Assert.False(Row(rows, "North", "08:00").Mdu);
+        Assert.True(Row(rows, "South", "08:00").Mdu);
     }
 
     static TechDay Shift(DateOnly day) => Availability.TechDays([B("shift", "08:00", "17:00", day: day)], Early, day, day).Single();
