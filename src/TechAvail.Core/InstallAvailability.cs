@@ -82,19 +82,39 @@ public static class InstallAvailability
         return Cell(0, 0, techs.Any(t => t.OnTimeOff) ? NoTechs : Closed);
     }
 
-    sealed record OpenTech(string TechId, HashSet<DateTime> Open);
+    // Used: free windows taken per area and day. Spare: every tech-day's windows still free. Unplaced: per area and
+    // day, the windows of each job or ticket that found no free window, in placement order.
+    sealed record Placement(
+        Dictionary<(string Area, DateOnly Date), int> Used,
+        List<OpenWindows> Spare,
+        Dictionary<(string Area, DateOnly Date), List<List<DateTime>>> Unplaced
+    );
+
+    // Takes the windows from the one tech that has most of them open (then the one with the fewest open, then by
+    // id) and returns how many it took, 0 when no tech has any open.
+    internal static int Take(IEnumerable<OpenWindows> techs, List<DateTime> windows)
+    {
+        var best = techs
+            .Select(t => new { Tech = t, Hits = windows.Count(t.Open.Contains) })
+            .Where(t => t.Hits > 0)
+            .OrderByDescending(t => t.Hits)
+            .ThenBy(t => t.Tech.Open.Count)
+            .ThenBy(t => t.Tech.Tech.TechId, StringComparer.Ordinal)
+            .FirstOrDefault();
+        if (best is null)
+            return 0;
+        best.Tech.Open.ExceptWith(windows);
+        return best.Hits;
+    }
 
     // Unassigned work will land in an open slot if one exists, so each job or ticket takes the free windows it is
     // scheduled in from one tech in its area. Longest first, so a short job doesn't break up a tech a longer one
-    // needs. Returns the windows taken per area and day. Pass demand already filtered (CapacityRollup.UnassignedWork).
-    static Dictionary<(string Area, DateOnly Date), int> Place(
-        Dictionary<(string Area, DateOnly Date), List<TechDay>> byCell,
-        IEnumerable<Block> demand,
-        HashSet<DateOnly> wanted
-    )
+    // needs. Pass demand already filtered (CapacityRollup.UnassignedWork).
+    static Placement Place(Dictionary<(string Area, DateOnly Date), List<TechDay>> byCell, IEnumerable<Block> demand, HashSet<DateOnly> wanted)
     {
-        var open = byCell.ToDictionary(c => c.Key, c => c.Value.Select(t => new OpenTech(t.TechId, [.. t.FreeWindowStarts])).ToList());
+        var open = byCell.ToDictionary(c => c.Key, c => c.Value.Select(t => new OpenWindows(t, t.FreeWindowStarts)).ToList());
         var used = new Dictionary<(string Area, DateOnly Date), int>();
+        var unplaced = new Dictionary<(string Area, DateOnly Date), List<List<DateTime>>>();
         var work = demand
             .Where(b => b.Region.Length > 0 && wanted.Contains(b.WorkDate))
             .DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))
@@ -107,21 +127,17 @@ public static class InstallAvailability
         foreach (var (block, windows) in work)
         {
             var cell = (AreaFor(block.Region), block.WorkDate);
-            if (!open.TryGetValue(cell, out var techs))
-                continue;
-            var best = techs
-                .Select(t => new { Tech = t, Hits = windows.Count(t.Open.Contains) })
-                .Where(t => t.Hits > 0)
-                .OrderByDescending(t => t.Hits)
-                .ThenBy(t => t.Tech.Open.Count)
-                .ThenBy(t => t.Tech.TechId, StringComparer.Ordinal)
-                .FirstOrDefault();
-            if (best is null)
-                continue;
-            best.Tech.Open.ExceptWith(windows);
-            used[cell] = used.GetValueOrDefault(cell) + best.Hits;
+            var hits = open.TryGetValue(cell, out var techs) ? Take(techs, windows) : 0;
+            if (hits > 0)
+                used[cell] = used.GetValueOrDefault(cell) + hits;
+            else
+            {
+                if (!unplaced.TryGetValue(cell, out var windowsOf))
+                    unplaced[cell] = windowsOf = [];
+                windowsOf.Add(windows);
+            }
         }
-        return used;
+        return new Placement(used, [.. open.Values.SelectMany(t => t)], unplaced);
     }
 
     // dates are the grid's columns, in order (Availability.ExportDates).
@@ -138,7 +154,7 @@ public static class InstallAvailability
             .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
             .GroupBy(d => (Area: AreaFor(d.Region), d.WorkDate))
             .ToDictionary(g => g.Key, g => g.ToList());
-        var used = Place(byCell, demand, wanted);
+        var used = Place(byCell, demand, wanted).Used;
         List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Area).Distinct().Order(StringComparer.Ordinal)];
 
         List<AvailabilityRow> rows =
