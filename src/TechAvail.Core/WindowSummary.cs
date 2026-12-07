@@ -56,7 +56,7 @@ public static class WindowSummary
         var scheduled = new HashSet<Slot>();
         // Each free tech with the areas it lists as secondary, other than its own.
         var available = new Dictionary<Slot, Dictionary<string, HashSet<string>>>();
-        var mdu = new HashSet<Slot>();
+        var mdu = new Dictionary<Slot, HashSet<string>>();
         var unassigned = new Dictionary<Slot, int>();
 
         foreach (var day in days.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate) && Kept(d.Region)))
@@ -81,7 +81,11 @@ public static class WindowSummary
                     hourJobs
                     && day.Free.Any(f => (f.OpenFrom > window ? f.OpenFrom : window) is var start && start < end && start + MduJob <= f.OpenUntil)
                 )
-                    mdu.Add(key);
+                {
+                    if (!mdu.TryGetValue(key, out var openings))
+                        mdu[key] = openings = [];
+                    openings.Add(day.TechId);
+                }
             }
         }
 
@@ -116,16 +120,19 @@ public static class WindowSummary
                 .Where(k => shown is null || k.Area == shown)
                 .Select(k =>
                 {
-                    var (borrowed, lent, covered) = secondary.GetValueOrDefault(k);
+                    var (borrowed, lent, covered) = secondary[k];
+                    // A lent tech takes its MDU opening to the area it lends to.
+                    var openings = mdu.GetValueOrDefault(k)?.Any(t => !lent.Contains(t)) == true
+                        || borrowed.Any(b => mdu.GetValueOrDefault(b.Home)?.Contains(b.TechId) == true);
                     return new WindowRow(
                         k.Date,
                         k.Area,
                         k.Window,
                         available.GetValueOrDefault(k)?.Count ?? 0,
                         unassigned.GetValueOrDefault(k),
-                        mdu.Contains(k),
-                        borrowed,
-                        lent,
+                        openings,
+                        borrowed.Count,
+                        lent.Count,
                         covered
                     );
                 }),
@@ -134,45 +141,42 @@ public static class WindowSummary
 
     // Rules: docs/business-rules.md#secondary-regions-in-the-summary. Only rows that exist borrow, or the lent tech
     // would leave its home row and show nowhere.
-    static Dictionary<Slot, (int Borrowed, int Lent, bool Covered)> Lend(
+    static Dictionary<Slot, (List<(Slot Home, string TechId)> Borrowed, HashSet<string> Lent, bool Covered)> Lend(
         List<Slot> keys,
         Dictionary<Slot, Dictionary<string, HashSet<string>>> available,
         Dictionary<Slot, int> unassigned
     )
     {
-        var borrowed = new Dictionary<Slot, int>();
-        var lent = new Dictionary<Slot, int>();
+        var borrowed = keys.ToDictionary(k => k, _ => new List<(Slot Home, string TechId)>());
+        var lent = keys.ToDictionary(k => k, _ => new HashSet<string>(StringComparer.Ordinal));
         var covered = new HashSet<Slot>();
-        int Free(Slot key) => available.GetValueOrDefault(key)?.Count ?? 0;
         int Net(Slot key) =>
-            Free(key) + borrowed.GetValueOrDefault(key) - lent.GetValueOrDefault(key) - unassigned.GetValueOrDefault(key);
+            (available.GetValueOrDefault(key)?.Count ?? 0) + borrowed[key].Count - lent[key].Count - unassigned.GetValueOrDefault(key);
 
         foreach (var window in keys.GroupBy(k => (k.Date, k.Window)))
         {
             var rows = window.ToList();
-            var spent = new HashSet<string>(StringComparer.Ordinal);
             var deficits = rows.Where(k => Net(k) <= 0).ToList();
-            var primaryDeficit = deficits.ToHashSet();
+            var homes = rows.Except(deficits).Where(available.ContainsKey).ToList();
+            var spent = new HashSet<string>(StringComparer.Ordinal);
             foreach (var key in deficits)
             {
-                var lenders = rows
-                    .Where(h => h.Area != key.Area && !primaryDeficit.Contains(h) && available.ContainsKey(h))
+                var lenders = homes
                     .SelectMany(h => available[h].Where(t => t.Value.Contains(key.Area)).Select(t => (Home: h, TechId: t.Key)))
-                    .OrderBy(l => l.TechId, StringComparer.Ordinal)
-                    .ThenBy(l => l.Home.Area, StringComparer.Ordinal);
+                    .OrderBy(l => l.TechId, StringComparer.Ordinal);
                 foreach (var (home, techId) in lenders)
                 {
                     if (spent.Contains(techId) || Net(home) <= 1)
                         continue;
                     spent.Add(techId);
-                    lent[home] = lent.GetValueOrDefault(home) + 1;
-                    borrowed[key] = borrowed.GetValueOrDefault(key) + 1;
+                    lent[home].Add(techId);
+                    borrowed[key].Add((home, techId));
                 }
             }
             foreach (var key in deficits.Where(k => Net(k) <= 0))
                 if (rows.Any(h => h.Area != key.Area && available.GetValueOrDefault(h) is { } techs && techs.Any(t => !spent.Contains(t.Key) && t.Value.Contains(key.Area))))
                     covered.Add(key);
         }
-        return keys.ToDictionary(k => k, k => (borrowed.GetValueOrDefault(k), lent.GetValueOrDefault(k), covered.Contains(k)));
+        return keys.ToDictionary(k => k, k => (borrowed[k], lent[k], covered.Contains(k)));
     }
 }

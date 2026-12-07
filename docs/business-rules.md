@@ -94,7 +94,8 @@ replay of 296 historic cross-region jobs (2026-12-07).
 `WindowSummary` is MBSReporter's Q778 (`region_availability_summary.sql`) on the feed's tech days.
 
 - A window gets a row when a tech is scheduled in it, has free time in it, or unassigned work falls in it.
-  One with no tech left over once the unassigned work is placed reads FULL.
+  One with no tech left over once the unassigned work is placed reads FULL, unless a secondary tech can still cover it
+  (see below).
 - A tech is scheduled in a window when their shift covers an hour of it that hasn't started (by the lead
   time), and available when a free slot covers an hour of it. An MDU-skilled tech has an MDU opening when a
   free hour starts in the window.
@@ -113,12 +114,14 @@ diverges from Q778, which counts only a tech's own area. `Net` is `Available + S
   (`AreaFor`), from another area whose own row had `Net` above 0, and only while that row's `Net` stays above 0 after
   the loan. A borrower takes every tech its lenders can give, lowest tech id first. A tech lends once per window.
 - `Secondary` counts the techs a row borrowed; `Lent` those its own techs gave away, so a tech counts in one row only.
-  The MDU column is not changed by lending.
+  A lent tech takes its MDU opening with it: the borrower's MDU column counts it and the lender's no longer does.
 - **The red floor.** A row with `Net` of 0 or less after lending is FULL only when no tech who lists the area is
   still free in that window, whatever its home row's `Net`. Otherwise it has `SecondaryCover` and the sheet shows it
   amber with a `*`, as the install sheet does.
 - A region filter shows one area's rows, but the lending uses every area's techs and work (the controller hands in
-  all of them), so a filtered Summary matches the unfiltered one.
+  all of them), so an area filter shows the same rows as the unfiltered sheet. A territory filter inside a group trims
+  the shown area to that territory's techs and work, as on the install sheet, so its rows can borrow where the whole
+  area wouldn't.
 
 ## Outcomes
 

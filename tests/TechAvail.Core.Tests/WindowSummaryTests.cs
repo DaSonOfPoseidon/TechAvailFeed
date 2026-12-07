@@ -269,6 +269,35 @@ public class WindowSummaryTests
         Assert.Equal((1, 1), (Row(rows, "North", "08:00").Secondary, Row(rows, "North", "08:00").Net));
     }
 
+    [Fact]
+    public void An_mdu_tech_moves_its_opening_with_the_loan()
+    {
+        var rows = Summary(
+            All(
+                Booked("n1", "North"),
+                [B("shift", "08:00", "12:00", "s1", "South", skills: "MDU", secondary: "North")],
+                Free("s2", "South")
+            )
+        );
+        Assert.True(Row(rows, "North", "08:00").Mdu);
+        Assert.False(Row(rows, "South", "08:00").Mdu);
+    }
+
+    [Fact]
+    public void A_lender_keeps_the_mdu_opening_of_a_tech_it_still_has()
+    {
+        var rows = Summary(
+            All(
+                Booked("n1", "North"),
+                Free("s1", "South", "North"),
+                [B("shift", "08:00", "12:00", "s2", "South", skills: "MDU")],
+                Free("s3", "South")
+            )
+        );
+        Assert.False(Row(rows, "North", "08:00").Mdu);
+        Assert.True(Row(rows, "South", "08:00").Mdu);
+    }
+
     static TechDay Shift(DateOnly day) => Availability.TechDays([B("shift", "08:00", "17:00", day: day)], Early, day, day).Single();
 
     [Fact]
