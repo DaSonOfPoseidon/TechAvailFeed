@@ -61,6 +61,39 @@ public class CapacityExportTests
         Assert.False(about.ContainsKey("Net h"));
     }
 
+    static readonly DateTime Eight = new(2026, 10, 6, 8, 0, 0);
+    static readonly DateOnly Tuesday = new(2026, 10, 6);
+
+    [Fact]
+    public void The_summary_shows_secondary_techs_and_stars_a_covered_row_amber()
+    {
+        List<WindowRow> rows =
+        [
+            new(Tuesday, "Albany", Eight, 0, 0, false, Secondary: 1),
+            new(Tuesday, "Carrollton", Eight, 3, 0, false, Lent: 1),
+            new(Tuesday, "Marshall", Eight, 0, 1, false, SecondaryCover: true),
+            new(Tuesday, "Xenia", Eight, 0, 1, false),
+            new(Tuesday, "Zed", Eight, 1, 0, false),
+        ];
+        using var wb = Open(CapacityExport.Workbook(Chicago, Now, 1, null, [], rows, []));
+        var summary = wb.Worksheet("Summary");
+        Assert.Equal(
+            [("Albany", 1.0, 1.0), ("Carrollton", -1.0, 2.0), ("Marshall", 0.0, 0.0), ("Xenia", 0.0, 0.0), ("Zed", 0.0, 1.0)],
+            Enumerable
+                .Range(2, 5)
+                .Select(r =>
+                    (
+                        summary.Cell(r, 2).GetText(),
+                        summary.Cell(r, 4).IsEmpty() ? 0 : summary.Cell(r, 4).GetDouble(),
+                        summary.Cell(r, 5).Value.IsNumber ? summary.Cell(r, 5).GetDouble() : 0.0
+                    )
+                )
+        );
+        Assert.Equal(["FULL*", "FULL"], [summary.Cell(4, 5).GetText(), summary.Cell(5, 5).GetText()]);
+        Assert.Equal(["$E2=\"FULL\"", "$E2=\"FULL*\""], summary.ConditionalFormats.Select(r => r.Values[1].Value.TrimStart('=')));
+        Assert.Contains("Secondary", About(wb).Keys);
+    }
+
     [DbFact]
     public async Task Capacity_is_a_workbook()
     {
@@ -74,16 +107,16 @@ public class CapacityExportTests
         Assert.Equal([CapacityExport.InstallSheet, "Summary", "Unassigned work", "About"], wb.Worksheets.Select(ws => ws.Name));
         var summary = wb.Worksheet("Summary");
         Assert.Equal(
-            ["Date", "Area", "Timeframe", "Techs Available", "MDU Available"],
+            ["Date", "Area", "Timeframe", "Secondary", "Techs Available", "MDU Available"],
             summary.Row(1).CellsUsed().Select(c => c.GetString())
         );
         // North's 8 AM: a's job fills it and u1 needs a tech too. South's b is free all morning.
         Assert.Equal(
             (new DateTime(2026, 10, 6), "North", "8 AM", "FULL", "No"),
-            (summary.Cell(2, 1).GetDateTime(), summary.Cell(2, 2).GetText(), summary.Cell(2, 3).GetText(), summary.Cell(2, 4).GetText(), summary.Cell(2, 5).GetText())
+            (summary.Cell(2, 1).GetDateTime(), summary.Cell(2, 2).GetText(), summary.Cell(2, 3).GetText(), summary.Cell(2, 5).GetText(), summary.Cell(2, 6).GetText())
         );
         var south = summary.RowsUsed().First(r => r.Cell(2).GetString() == "South");
-        Assert.Equal(("8 AM", 1.0), (south.Cell(3).GetText(), south.Cell(4).GetDouble()));
+        Assert.Equal(("8 AM", 1.0), (south.Cell(3).GetText(), south.Cell(5).GetDouble()));
         Assert.False(summary.Tables.Single().ShowRowStripes);
         Assert.Equal(new DateTime(2026, 10, 10), About(wb)["Filter: to"].GetDateTime());
         Assert.Equal("u1", wb.Worksheet("Unassigned work").Cell(2, 3).GetText());
@@ -340,6 +373,34 @@ public class CapacityExportTests
             Assert.Equal(3.0 / 7, north.GetDouble(), 6);
             Assert.Equal("0%\"*\"", north.Style.NumberFormat.Format);
         }
+    }
+
+    // The Summary lends like the grid: the filter picks the area shown, not the techs that lend to it.
+    [DbFact]
+    public async Task A_region_filter_still_borrows_techs_in_the_summary()
+    {
+        using var db = new TestDatabase();
+        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
+        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
+        feed.Blocks.AddRange(
+            [
+                B("shift", "08:00", "12:00", "a", "North", "INS"),
+                B("job", "08:00", "12:00", "a", reference: "j1"),
+                B("shift", "08:00", "12:00", "b", "South", "INS") with { SecondaryRegions = "North" },
+                B("shift", "08:00", "12:00", "c", "South", "INS"),
+            ]
+        );
+        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
+        using var factory = new ApiFactory(db, Now);
+        var client = factory.CreateClient();
+        foreach (var url in new[] { "/api/v1/capacity.xlsx", "/api/v1/capacity.xlsx?region=North" })
+        {
+            using var wb = Open(await (await client.GetAsync(url)).Content.ReadAsByteArrayAsync());
+            var north = wb.Worksheet("Summary").RowsUsed().First(r => r.Cell(2).GetString() == "North");
+            Assert.Equal((1.0, 1.0), (north.Cell(4).GetDouble(), north.Cell(5).GetDouble()));
+        }
+        using var filtered = Open(await (await client.GetAsync("/api/v1/capacity.xlsx?region=North")).Content.ReadAsByteArrayAsync());
+        Assert.DoesNotContain(filtered.Worksheet("Summary").RowsUsed().Skip(1), r => r.Cell(2).GetString() == "South");
     }
 
     [DbTheory]

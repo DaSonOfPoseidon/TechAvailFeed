@@ -16,12 +16,19 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
         var from = start ?? Today();
         // Five business days span at most six dates: one Sunday.
         CheckSpan(from, 6);
-        var (techDays, demand, _) = new CalendarController(Store, Settings, Clock).CapacityFor(blocks, from, from.AddDays(5), region, skill, calendar);
+        var calendars = new CalendarController(Store, Settings, Clock);
+        var (techDays, demand, _) = calendars.CapacityFor(blocks, from, from.AddDays(5), region, skill, calendar);
         var dates = Availability.ExportDates(from, techDays);
         var to = dates[^1];
-        // The install grid keeps every region's techs and work, since a tech in another area can lend windows to the
-        // filtered one; the grid shows only the filtered area.
-        var install = calendar == "install" ? WholeInstallGrid(blocks, from, region, skill, dates) : null;
+        // The install grid and the Summary keep every region's techs and work, since a tech in another area can lend
+        // windows to the filtered one; they show only the filtered area.
+        var (allDays, allDemand) = (techDays, demand);
+        if (region is not null)
+        {
+            var whole = calendars.CapacityFor(blocks, from, from.AddDays(5), null, skill, calendar);
+            (allDays, allDemand) = (whole.Days, whole.Demand);
+        }
+        var install = calendar == "install" ? InstallAvailability.Build(allDays, allDemand, dates, Today(), region) : null;
         var data = CapacityExport.Workbook(
             Settings.Tz,
             Clock.GetUtcNow(),
@@ -35,16 +42,10 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
                 ["from"] = from,
                 ["to"] = to,
             },
-            WindowSummary.Build(techDays, demand, dates, LocalNow(), calendar),
+            WindowSummary.Build(allDays, allDemand, dates, LocalNow(), calendar, region),
             [.. demand.Where(b => dates.Contains(b.WorkDate)).DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))],
             install
         );
         return Workbook(data, $"capacity_{Today():yyyy-MM-dd}.xlsx");
-    }
-
-    InstallGrid WholeInstallGrid(List<Block> blocks, DateOnly from, string? region, string? skill, List<DateOnly> dates)
-    {
-        var (techDays, demand, _) = new CalendarController(Store, Settings, Clock).CapacityFor(blocks, from, from.AddDays(5), null, skill, "install");
-        return InstallAvailability.Build(techDays, demand, dates, Today(), region);
     }
 }

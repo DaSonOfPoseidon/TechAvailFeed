@@ -10,6 +10,7 @@ public static class CapacityExport
 {
     public const string InstallSheet = "Install availability";
     public const string Full = "FULL";
+    public const string CoveredFull = "FULL*";
 
     const double MaxRowHeight = 409;
 
@@ -68,8 +69,16 @@ public static class CapacityExport
         ),
         (
             "Techs Available",
-            "Summary sheet: techs with at least an hour free in the window, minus the unassigned jobs and tickets "
-                + "that fall in it. FULL when nothing is left. Today's windows count from 30 minutes after the export."
+            "Summary sheet: techs with at least an hour free in the window, plus secondary techs, minus the unassigned "
+                + "jobs and tickets that fall in it. FULL when nothing is left (red), unless a tech who lists the area as a "
+                + "secondary region is still free in the window: then FULL* (amber). Today's windows count from 30 minutes "
+                + "after the export."
+        ),
+        (
+            "Secondary",
+            "Summary sheet: techs lent between areas in the window. A row with no techs left over borrows free techs "
+                + "from other areas that list it as a secondary region (+), as long as the lender's own row keeps a tech "
+                + "free after the loan; a lending row shows the loss (-). It is already in Techs Available."
         ),
         ("MDU Available", "A tech with the MDU skill has a free hour starting in the window (No when FULL)."),
         .. InstallAvailability.Areas.Select(a => ($"  {a.Area}", (object?)string.Join(", ", a.Territories))),
@@ -81,6 +90,7 @@ public static class CapacityExport
         new("Date", Xlsx.Date, 12),
         new("Area"),
         new("Timeframe"),
+        new("Secondary"),
         new("Techs Available"),
         new("MDU Available"),
     ];
@@ -90,7 +100,8 @@ public static class CapacityExport
             r.Date,
             r.Area,
             r.Window.ToString("h tt", CultureInfo.InvariantCulture),
-            r.Net > 0 ? r.Net : Full,
+            r.Secondary - r.Lent is not 0 and var moved ? moved : null,
+            r.Net > 0 ? r.Net : r.SecondaryCover ? CoveredFull : Full,
             r.Net > 0 && r.Mdu ? "Yes" : "No",
         ];
 
@@ -115,7 +126,13 @@ public static class CapacityExport
     static void WriteSheets(XLWorkbook wb, List<WindowRow> windows, List<Block> demand)
     {
         var summary = Xlsx.WriteSheet(wb, "Summary", SummaryColumns, [.. windows.Select(SummaryRow)], stripes: false);
-        Xlsx.Highlight(summary, windows.Count, SummaryColumns.Length, 4, [(Full, Xlsx.Bad.Fill, Xlsx.Bad.Font)]);
+        Xlsx.Highlight(
+            summary,
+            windows.Count,
+            SummaryColumns.Length,
+            5,
+            [(Full, Xlsx.Bad.Fill, Xlsx.Bad.Font), (CoveredFull, Xlsx.Neutral.Fill, Xlsx.Neutral.Font)]
+        );
         Xlsx.WriteSheet(wb, "Unassigned work", BlockColumns, [.. demand.Select(BlockRow)]);
     }
 
