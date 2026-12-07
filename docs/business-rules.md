@@ -92,7 +92,9 @@ replay of 296 historic cross-region jobs (2026-12-07).
   the same pass as the sheet's `Borrowed`), so a grouped row matches the sheet's cell for that area and date. Its
   cells are the rows: areas when grouped, else territories. `free_slots` and the totals don't change, since a window
   moves between rows; a cell with no techs or work that day gets a row for the windows it borrows, and any region a
-  shift names can borrow, so a day reads the same alone as inside a longer range. A region filter picks the rows shown
+  shift names can borrow, so a day reads the same alone as inside a longer range. The sheet only lets areas with
+  techs on its own dates borrow, so the two differ for an area with shifts only on other dates: it has no sheet row, and
+  only the calendar lends to it (and takes those windows from their homes). A region filter picks the rows shown
   (inside a group a territory filter also trims that area's techs, as on the sheet), a skill filter narrows the lenders
   too, and the covered (red-floor) flag has no calendar marker.
 

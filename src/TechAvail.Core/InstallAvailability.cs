@@ -202,11 +202,12 @@ public static class InstallAvailability
         return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
     }
 
-    // Windows each calendar cell borrows from secondary techs: the sheet's Borrowed for that area and date, when the
-    // sheet has a row for it. The cells are the calendar's rows, areas when grouped, else territories as the feed names
-    // them. Pass every region's techs and work (after any skill filter): region picks which cells come back, and
-    // inside a group trims that area's techs as on the sheet, but it never drops another area's lenders. regions are
-    // every region the feed has techs in, so which cells can borrow doesn't depend on the dates asked for.
+    // Windows each calendar cell borrows from secondary techs: the sheet's Borrowed for that area and date. The cells
+    // are the calendar's rows, areas when grouped, else territories as the feed names them. Pass every region's techs
+    // and work (after any skill filter): region picks which cells come back, and inside a group trims that area's techs
+    // as on the sheet, but it never drops another area's lenders. regions are every region the feed has shifts in, so a
+    // day reads the same alone as in a longer range. The sheet only lets areas with techs on its own dates borrow, so
+    // the two differ where an area has none there: no sheet row, so only the calendar lends to it.
     public static Dictionary<(string Key, DateOnly Date), int> LentWindows(
         IEnumerable<TechDay> techDays,
         IEnumerable<Block> demand,
