@@ -149,6 +149,14 @@
   opacity: 0.8;
 }
 
+// Muted ink on the cell's own step colour, so it keeps that step's contrast.
+.secondary {
+  margin-left: 4px;
+  font-size: 0.75em;
+  font-style: italic;
+  opacity: 0.75;
+}
+
 .badge {
   position: absolute;
   top: 2px;

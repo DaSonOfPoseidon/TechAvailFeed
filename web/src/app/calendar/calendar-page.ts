@@ -6,7 +6,7 @@ import { DecimalPipe } from '@angular/common';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { RouterLink } from '@angular/router';
 import { params } from '../api/feed-api';
-import { CalendarRange, Capacity } from '../api/models';
+import { CalendarRange, Capacity, RegionCapacity } from '../api/models';
 import { FilterBar } from '../filters/filter-bar';
 import { FilterState, noRegion } from '../filters/filter-state';
 import { Freshness, refreshEvery } from '../shared/freshness';
@@ -14,9 +14,12 @@ import { ErrorPanel } from '../shared/error-panel';
 import { dayLabel, hours, isWeekend, percent, regionName, weekday } from '../shared/time';
 import { utilizationStep, utilizationSteps } from './utilization';
 
+// The totals row has no secondary_slots, since lending moves windows between rows.
+export type Cell = Capacity & Partial<Pick<RegionCapacity, 'secondary_slots'>>;
+
 export interface Row {
   region: string;
-  cells: (Capacity | null)[];
+  cells: (Cell | null)[];
   // The region filter a cell opens the day with (null: all regions, noRegion: the blank one).
   filter: string | null;
 }
@@ -67,13 +70,16 @@ export class CalendarPage {
   protected readonly hours = hours;
   protected readonly percent = percent;
 
-  protected tooltip(region: string, date: string, cell: Capacity): string {
+  protected tooltip(region: string, date: string, cell: Cell): string {
     return [
       `${region}, ${dayLabel(date)}`,
       `${hours(cell.free_h)} free of ${hours(cell.available_h)} available (${percent(cell.utilization)} booked)`,
       `${cell.free_slots} free 2-hour slots, ${cell.free_hour_slots} 1-hour openings (voice, equipment, MDU)`,
       `${cell.techs_on} techs on, ${cell.techs_off} off`,
       `${cell.jobs} jobs, ${cell.tickets} tickets`,
+      ...(this.state.unit() === 'jobs' && cell.secondary_slots
+        ? [`${cell.secondary_slots} more 2-hour slots from techs whose secondary region this is`]
+        : []),
       cell.unassigned_jobs + cell.unassigned_tickets > 0
         ? `${cell.unassigned_jobs} jobs and ${cell.unassigned_tickets} tickets unassigned (${hours(cell.unassigned_h)})`
         : 'Nothing unassigned',

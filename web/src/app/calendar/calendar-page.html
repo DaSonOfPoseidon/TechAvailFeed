@@ -68,6 +68,16 @@
                         } @else {
                           <span class="free">{{ cell.free_h | number: '1.0-0' }}</span>
                         }
+                        @if (state.unit() === 'jobs' && cell.secondary_slots) {
+                          <span
+                            class="secondary"
+                            title="Windows from techs whose secondary region this is: this region's own techs are all booked or out, and theirs is slow"
+                            [attr.aria-label]="
+                              cell.secondary_slots + ' windows from secondary techs'
+                            "
+                            >+{{ cell.secondary_slots }}</span
+                          >
+                        }
                         @if (cell.unassigned_jobs + cell.unassigned_tickets > 0) {
                           <span
                             class="badge"
