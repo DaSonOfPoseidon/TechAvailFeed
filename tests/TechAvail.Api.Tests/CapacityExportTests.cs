@@ -165,6 +165,41 @@ public class CapacityExportTests
     }
 
     [Fact]
+    public void Borrowed_and_covered_cells_are_starred_and_the_star_is_defined()
+    {
+        static TechDay Tech(string region, string id, int bookable, int[] freeHours, params string[] secondary) =>
+            new(new DateOnly(2026, 10, 16), id, id, region, "INS", [], [], [], [], 0, 0, 0, 8, 0, 0, 0, 0, false, freeHours.Length, 0, bookable)
+            {
+                FreeWindowStarts = [.. freeHours.Select(h => new DateTime(2026, 10, 16, h, 0, 0))],
+                SecondaryRegions = secondary,
+            };
+
+        // Carrollton borrows 2 windows from Marshall; Albany stays 0% but Xenia (1/10) could cover it; Zed has no help.
+        var grid = InstallAvailability.Build(
+            [
+                Tech("Albany", "a1", 4, []),
+                Tech("Carrollton", "c1", 4, []),
+                Tech("Marshall", "m1", 10, [8, 10, 13, 15, 17], "Carrollton"),
+                Tech("Xenia", "x1", 10, [8], "Albany"),
+                Tech("Zed", "z1", 4, []),
+            ],
+            [],
+            [new DateOnly(2026, 10, 16)],
+            new DateOnly(2026, 10, 16)
+        );
+        using var wb = Open(CapacityExport.Workbook(Chicago, Now, 1, null, [], [], [], grid));
+        var ws = wb.Worksheet(CapacityExport.InstallSheet);
+        string Format(string area, int column) => ws.Column(1).CellsUsed().Single(c => c.GetString() == area).WorksheetRow().Cell(column).Style.NumberFormat.Format;
+        Assert.Equal("0%\"*\"", Format("Carrollton", 2));
+        Assert.Equal("0%\"*\"", Format("Carrollton", 3));
+        Assert.Equal("0%\"*\"", Format("Albany", 2));
+        Assert.Equal("0%", Format("Marshall", 2));
+        Assert.Equal("0%", Format("Zed", 2));
+        Assert.Equal("0%", Format("Zed", 3));
+        Assert.Contains("lent by techs whose secondary region", About(wb)["*"].GetText());
+    }
+
+    [Fact]
     public void A_long_exceptions_list_stays_within_excels_row_height()
     {
         // Every area plus extra territories unavailable on both days: more lines than a row can show.

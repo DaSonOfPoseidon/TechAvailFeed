@@ -51,6 +51,13 @@ public static class CapacityExport
                 + "techs are all on time off. Closed: no tech scheduled, or no booking windows that day (Sunday)."
         ),
         (
+            "*",
+            "Install availability sheet: includes booking windows lent by techs whose secondary region is this area, "
+                + "only when this area's own techs are all booked or out, and only from techs whose own area stays Open. "
+                + "A starred Limited cell that shows 0% is Full by the numbers, but a tech who lists the area as a "
+                + "secondary region still has a window free, so it isn't marked red."
+        ),
+        (
             "Techs Available",
             "Summary sheet: techs with at least an hour free in the window, minus the unassigned jobs and tickets "
                 + "that fall in it. FULL when nothing is left. Today's windows count from 30 minutes after the export."
@@ -138,13 +145,14 @@ public static class CapacityExport
             foreach (var cell in area.Days.Append(area.Total))
             {
                 var target = ws.Cell(row, ++column);
+                var starred = cell.Borrowed > 0 || cell.SecondaryCover;
                 if (cell.Share is { } share)
                 {
                     target.Value = share;
-                    target.Style.NumberFormat.Format = "0%";
+                    target.Style.NumberFormat.Format = starred ? "0%\"*\"" : "0%";
                 }
                 else
-                    target.Value = cell.Status;
+                    target.Value = starred ? $"{cell.Status}*" : cell.Status;
                 target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 Xlsx.Fill(target, StatusColors[cell.Status]);
             }
