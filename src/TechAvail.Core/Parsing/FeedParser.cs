@@ -39,7 +39,7 @@ public static partial class FeedParser
         "skills",
     ];
 
-    // Added after the first blocks release; a missing one reads as "".
+    // Older exports lack these columns; a missing one reads as "".
     public static readonly string[] OptionalBlockColumns =
     [
         "department",
