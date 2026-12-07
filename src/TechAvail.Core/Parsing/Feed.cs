@@ -50,8 +50,9 @@ public sealed record Block
     // row differ from the null ones stored before the column existed.
     public string? IncompleteReason { get; init; }
 
-    // A shift's tech's secondary regions, by name, ';'-separated ("" when none). null when the export has no
-    // SECONDARY_REGIONS column.
+    // A shift's tech's secondary regions, by name, ';'-separated. null when the export has no SECONDARY_REGIONS
+    // column or the value is blank: the column is part of a row's identity, and a "" on every work row would make
+    // all open rows differ from the null ones stored before the column existed.
     public string? SecondaryRegions { get; init; }
 }
 

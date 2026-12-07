@@ -241,7 +241,9 @@ public static partial class FeedParser
             IncompleteReason = values.TryGetValue("incomplete_reason", out var reason) && reason.Trim() is { Length: > 0 } code
                 ? code
                 : null,
-            SecondaryRegions = values.TryGetValue("secondary_regions", out var secondary) ? secondary.Trim() : null,
+            SecondaryRegions = values.TryGetValue("secondary_regions", out var secondary) && secondary.Trim() is { Length: > 0 } names
+                ? names
+                : null,
         };
     }
 }

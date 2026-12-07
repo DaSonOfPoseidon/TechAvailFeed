@@ -420,7 +420,7 @@ public static class Availability
         ];
     }
 
-    // The shift row's ';'-separated names, trimmed, renamed to their current names, deduped, without the tech's own region.
+    // Old snapshots still carry renamed regions, so names go through CurrentName before the own-region check.
     static List<string> SecondaryRegionsOf(Block? shift)
     {
         if (shift?.SecondaryRegions is not { } raw)
