@@ -3,7 +3,9 @@ using TechAvail.Core.Parsing;
 
 namespace TechAvail.Core;
 
-public sealed record AvailabilityCell(int Free, int Bookable, double? Share, string Status);
+// Borrowed: booking windows lent by techs whose secondary region is this area. SecondaryCover: Full by the numbers but
+// such a tech still has a window free, so it reads Limited.
+public sealed record AvailabilityCell(int Free, int Bookable, double? Share, string Status, int Borrowed = 0, bool SecondaryCover = false);
 
 public sealed record AvailabilityRow(string Area, List<AvailabilityCell> Days, AvailabilityCell Total);
 
@@ -140,6 +142,33 @@ public static class InstallAvailability
         return new Placement(used, [.. open.Values.SelectMany(t => t)], unplaced);
     }
 
+    // The cell after lending. A borrowed cell with a window left is never Full, and a Full cell that a secondary tech
+    // could still cover reads Limited.
+    static AvailabilityCell Settled(AvailabilityCell primary, Lending lending, (string Area, DateOnly Date) cell)
+    {
+        var (lent, given, placed) = (lending.Lent.GetValueOrDefault(cell), lending.Given.GetValueOrDefault(cell), lending.Placed.GetValueOrDefault(cell));
+        var settled = primary;
+        if (lent > 0 || given > 0)
+        {
+            settled = Cell(primary.Free - given + lent - placed, primary.Bookable - given + lent) with { Borrowed = lent };
+            if (settled.Status == Full && settled.Free > 0)
+                settled = settled with { Status = Limited };
+        }
+        return settled.Status == Full && lending.Covered.Contains(cell) ? settled with { Status = Limited, SecondaryCover = true } : settled;
+    }
+
+    static AvailabilityCell Total(List<AvailabilityCell> cells)
+    {
+        if (cells.All(c => c.Share is null))
+            return Cell(0, 0, cells.Any(c => c.Status == NoTechs) ? NoTechs : Closed);
+        var total = Cell(cells.Sum(c => c.Free), cells.Sum(c => c.Bookable)) with { Borrowed = cells.Sum(c => c.Borrowed) };
+        if (total.Status != Full)
+            return total;
+        if (total.Borrowed > 0 && total.Free > 0)
+            return total with { Status = Limited };
+        return cells.Any(c => c.SecondaryCover) ? total with { Status = Limited, SecondaryCover = true } : total;
+    }
+
     // dates are the grid's columns, in order (Availability.ExportDates).
     public static InstallGrid Build(
         IEnumerable<TechDay> techDays,
@@ -154,18 +183,18 @@ public static class InstallAvailability
             .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
             .GroupBy(d => (Area: AreaFor(d.Region), d.WorkDate))
             .ToDictionary(g => g.Key, g => g.ToList());
-        var used = Place(byCell, demand, wanted).Used;
+        var placement = Place(byCell, demand, wanted);
+        AvailabilityCell Primary(string area, DateOnly date) =>
+            DayCell(date, byCell.GetValueOrDefault((area, date), []), placement.Used.GetValueOrDefault((area, date)));
+        var lending = SecondaryLending.Lend(placement.Spare, AreaFor, Primary, placement.Unplaced);
         List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Area).Distinct().Order(StringComparer.Ordinal)];
 
         List<AvailabilityRow> rows =
         [
             .. areas.Select(area =>
             {
-                List<AvailabilityCell> cells = [.. dates.Select(d => DayCell(d, byCell.GetValueOrDefault((area, d), []), used.GetValueOrDefault((area, d))))];
-                var total = cells.Any(c => c.Share is not null)
-                    ? Cell(cells.Sum(c => c.Free), cells.Sum(c => c.Bookable))
-                    : Cell(0, 0, cells.Any(c => c.Status == NoTechs) ? NoTechs : Closed);
-                return new AvailabilityRow(area, cells, total);
+                List<AvailabilityCell> cells = [.. dates.Select(d => Settled(Primary(area, d), lending, (area, d)))];
+                return new AvailabilityRow(area, cells, Total(cells));
             }),
         ];
         var shown = areas.ToHashSet();

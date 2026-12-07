@@ -60,6 +60,30 @@ reasoning that spans more than one member. Keep the two in step.
   has, and one that doesn't start today names its dates instead of "same day/next day". A day every area is
   Closed (a Sunday, or no install techs anywhere) is one exception for all areas.
 
+### Secondary regions
+
+A tech can list other regions it also covers (`TechDay.SecondaryRegions`). The sheet counts the spare windows of such
+techs in an area whose own techs are out of them (`SecondaryLending`, after the unassigned work is placed). This
+describes a policy: MBS/Atlas books any linked tech, so it isn't how MBS books today. The rule was chosen after a
+replay of 296 historic cross-region jobs (2026-12-07).
+
+- **Borrowers** are areas (`AreaFor`, so a secondary region inside a group lends to the whole area) whose own techs are
+  all filled or out: Full (0%), No Techs, or Closed on a booking day because no tech is scheduled. A Limited area does
+  not borrow, and nothing is lent on a Sunday. Borrowers are served in area-name order.
+- **Lenders** are tech-days from another area that list the borrower and have free windows left after the placement,
+  most spare windows first, then tech id. A lender gives one window at a time (its earliest), and only while its home
+  cell is Open and stays Open (Percent, so 30% exactly gives nothing). The window moves: +1 bookable and free in the
+  borrower, -1 of each at home. An area takes every window its lenders can give, not just enough to reach 30%.
+- A borrower's unplaced unassigned work is placed on the lent windows first, by the same overlap rule, and uses them.
+  They stay bookable but are no longer free.
+- The cell records `Borrowed`, and a borrowed cell with a window left is never Full (a Full area of 300 windows that
+  borrows one reads Limited, not 0% red). It can still be Full when the work used every lent window.
+- **The red floor.** Percent counts only the lending above, but a cell is red only when no one can cover it: a Full
+  cell reads Limited, with `SecondaryCover`, when a tech from another area that lists it still has a free window after
+  both passes, whatever its home's status. Free, Bookable and Share don't change. No Techs and Closed aren't
+  changed. The week Total sums the final cells and follows the same floor, and the exceptions use the final statuses.
+- The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
+
 ## Window summary (Q778)
 
 `WindowSummary` is MBSReporter's Q778 (`region_availability_summary.sql`) on the feed's tech days.
