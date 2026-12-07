@@ -54,7 +54,7 @@ public class FeedParserTests
 
     [Fact]
     public void Crlf_and_bom_are_accepted() =>
-        Assert.Single(Parse(("﻿" + Header + Row).Replace("\n", "\r\n")).Slots);
+        Assert.Single(Parse(("\uFEFF" + Header + Row).Replace("\n", "\r\n")).Slots);
 
     [Fact]
     public void Wrong_report_is_rejected() =>

@@ -39,7 +39,7 @@ public static partial class FeedParser
         "skills",
     ];
 
-    // Added after the first blocks release; a missing one reads as "".
+    // Older exports lack these columns; a missing one reads as "".
     public static readonly string[] OptionalBlockColumns =
     [
         "department",
@@ -92,7 +92,7 @@ public static partial class FeedParser
             throw new FeedParseException("file is not valid UTF-8");
         }
         // A leading byte-order mark.
-        if (text.StartsWith('﻿'))
+        if (text.StartsWith('\uFEFF'))
             text = text[1..];
 
         using var csv = new TextFieldParser(new StringReader(text))

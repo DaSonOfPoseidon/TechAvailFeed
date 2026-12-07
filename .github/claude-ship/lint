@@ -1,0 +1,7 @@
+# TechAvailFeed's hygiene lint rules for claude-ship's lint.sh, read from the default branch. Their grammar is in the
+# header of claude-ship's lint-rules. Cases for these rules are in lint-tests; `lint.sh check` runs both.
+
+# Core only: the API converts instants to local time on purpose (V1Controller.LocalNow for the server clock,
+# CapacityExport.cs:187 for a snapshot's time).
+ban core-no-tz warn src/TechAvail.Core/* '(^|[^[:alnum:]_])(TimeZoneInfo|ToUniversalTime|ToLocalTime|LocalDateTime|UtcDateTime|ToOffset)([^[:alnum:]_]|$)' -- Feed and API timestamps are naive local wall-clock times: don't convert them through a timezone in Core.
+ban history-comment warn *.cs,*.ts,*.sql comment '(^|[^[:alnum:]_])([Pp]orted|[Cc]opied) from' -- Say why the code is this way, not where it came from.
