@@ -144,16 +144,20 @@ describe('secondary slots', () => {
   }
 
   const marks = (page: HTMLElement) =>
-    [...page.querySelectorAll('.secondary')].map((e) => e.textContent?.trim());
+    [...page.querySelectorAll('td .secondary')].map((e) => e.textContent?.trim());
 
   it('shows +N beside the free windows only in the jobs unit', async () => {
     const jobs = await render('/calendar?unit=jobs');
     // The empty West cell keeps its dash, with the borrowed windows beside it.
     expect(marks(jobs)).toEqual(['+3', '+2']);
-    expect(jobs.querySelector('.secondary')?.getAttribute('title')).toContain('secondary region');
+    expect(jobs.querySelector('.legend .secondary')?.parentElement?.textContent).toContain(
+      'secondary region',
+    );
   });
 
   it('shows no marker in the hours unit', async () => {
-    expect(marks(await render('/calendar'))).toEqual([]);
+    const hours = await render('/calendar');
+    expect(marks(hours)).toEqual([]);
+    expect(hours.querySelector('.legend .secondary')).toBeNull();
   });
 });

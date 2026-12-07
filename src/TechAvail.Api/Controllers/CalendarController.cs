@@ -97,14 +97,16 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         var days = CapacityRollup.FilterDays(found, region, skill);
         var demand = CapacityRollup.UnassignedWork(blocks, start, end, region, skill, calendar);
         // Secondary regions are the install calendar's policy (docs/business-rules.md#secondary-regions). The lenders are
-        // every region's techs, so a region filter only picks the rows shown.
+        // every region's techs, so a region filter picks the rows shown, and a territory filter inside a group trims
+        // that area as on the sheet. Any region a shift names can borrow, whatever dates the range covers.
         Dictionary<(string Key, DateOnly Date), int>? lent = null;
         if (secondary && calendar == "install")
         {
             var (allDays, allDemand) = region is null
                 ? (days, demand)
                 : (CapacityRollup.FilterDays(found, null, skill), CapacityRollup.UnassignedWork(blocks, start, end, null, skill, calendar));
-            lent = InstallAvailability.LentWindows(allDays, allDemand, Dates(start, end), grouped, region);
+            var regions = blocks.Where(b => b.Kind == "shift" && b.Region.Length > 0).Select(b => b.Region).Distinct();
+            lent = InstallAvailability.LentWindows(allDays, allDemand, Dates(start, end), grouped, regions, region);
         }
         return (days, demand, CapacityRollup.Entries(days, demand, start, end, grouped, lent));
     }

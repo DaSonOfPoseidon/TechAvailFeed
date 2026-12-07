@@ -329,9 +329,39 @@ public class ApiTests
     [DbFact]
     public async Task The_tc_calendar_borrows_nothing()
     {
-        using var api = new Api(Lending);
-        var tc = await api.Get("/api/v1/calendar/2026-10-06?calendar=tc");
-        Assert.All(tc["by_region"]!.AsArray(), r => Assert.Equal(0, r!["secondary_slots"]!.GetValue<int>()));
+        // The same shape on trouble-call shifts: a booked solid, and d free and listing a's region.
+        Block[] tc =
+        [
+            B("shift_tc", "08:00", "17:00", "c", "Columbia Core", "INS"),
+            B("ticket", "08:00", "12:00", "c", reference: "t1"),
+            B("ticket", "13:00", "17:00", "c", reference: "t2"),
+            B("shift_tc", "08:00", "17:00", "d", "St Louis West", "INS") with { SecondaryRegions = "Columbia Core" },
+        ];
+        using var api = new Api([.. Lending, .. tc]);
+        var install = await api.Get("/api/v1/calendar/2026-10-06");
+        Assert.Equal(3, SecondarySlots(install, "Columbia Core"));
+        var calendar = await api.Get("/api/v1/calendar/2026-10-06?calendar=tc");
+        Assert.Equal(["Columbia Core", "St Louis West"], Strings(calendar["by_region"], "region"));
+        Assert.All(calendar["by_region"]!.AsArray(), r => Assert.Equal(0, r!["secondary_slots"]!.GetValue<int>()));
+    }
+
+    // Hermitage's only tech works Thursday, so Tuesday is an empty cell: a day alone and a range both lend to it.
+    [DbFact]
+    public async Task A_day_reads_the_same_alone_as_inside_a_longer_range()
+    {
+        var thursday = Day.AddDays(2);
+        var hermitage = B("shift", "08:00", "17:00", "h", "Hermitage", "INS") with
+        {
+            WorkDate = thursday,
+            StartsAt = thursday.ToDateTime(new TimeOnly(8, 0)),
+            EndsAt = thursday.ToDateTime(new TimeOnly(17, 0)),
+        };
+        using var api = new Api([hermitage, B("shift", "08:00", "17:00", "e", "St Louis West", "INS") with { SecondaryRegions = "Hermitage" }]);
+        var alone = await api.Get("/api/v1/calendar/2026-10-06");
+        var range = (await api.Get("/api/v1/calendar?days=3"))["days"]![0]!;
+        Assert.Equal(3, SecondarySlots(alone, "Hermitage"));
+        Assert.Equal(3, SecondarySlots(range, "Hermitage"));
+        Assert.Equal(0, alone["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "Hermitage")!["techs_on"]!.GetValue<int>());
     }
 
     // The calendar's borrowed windows are the VP sheet's for the same date and area.

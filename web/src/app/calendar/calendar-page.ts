@@ -78,7 +78,9 @@ export class CalendarPage {
       `${cell.techs_on} techs on, ${cell.techs_off} off`,
       `${cell.jobs} jobs, ${cell.tickets} tickets`,
       ...(this.state.unit() === 'jobs' && cell.secondary_slots
-        ? [`${cell.secondary_slots} more 2-hour slots from techs whose secondary region this is`]
+        ? [
+            `${cell.secondary_slots} more 2-hour slots from techs whose secondary region this is: its own techs are all booked or out, and theirs is slow`,
+          ]
         : []),
       cell.unassigned_jobs + cell.unassigned_tickets > 0
         ? `${cell.unassigned_jobs} jobs and ${cell.unassigned_tickets} tickets unassigned (${hours(cell.unassigned_h)})`

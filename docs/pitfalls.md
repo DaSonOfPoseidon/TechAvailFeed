@@ -43,3 +43,7 @@ Classes of bug that reviews have caught here. Check every change against them, a
 
 - **Moving a window to a cell nobody shows.** Lending subtracts from the home cell, so the target must have a cell
   (`SecondaryLending.Lend`'s `cells`); otherwise the window leaves its home and appears nowhere.
+
+- **Letting the requested dates decide who takes part.** Deriving a rule's cells from the techs inside the asked range
+  makes a day read differently alone (`/calendar/{day}`) than inside a longer range (`/calendar?days=30`), and
+  differently from the sheet. Take the set from the whole snapshot (`LentWindows`' `regions`), not from the range (#72).

@@ -177,7 +177,14 @@ public static class InstallAvailability
     // A cell is a key from keyOf and a day: AreaFor on the sheet; on the calendar, that or the feed's own territory name.
     sealed record Pass(Dictionary<(string Key, DateOnly Date), List<TechDay>> ByCell, Func<string, DateOnly, AvailabilityCell> Primary, Lending Lending);
 
-    static Pass Settle(IEnumerable<TechDay> techDays, IEnumerable<Block> demand, HashSet<DateOnly> wanted, string? region, Func<string, string> keyOf)
+    static Pass Settle(
+        IEnumerable<TechDay> techDays,
+        IEnumerable<Block> demand,
+        HashSet<DateOnly> wanted,
+        string? region,
+        Func<string, string> keyOf,
+        IEnumerable<string>? regions = null
+    )
     {
         // A territory filter inside a group shows only that territory's techs and work; other cells stay whole, since
         // their techs can lend to the shown one.
@@ -191,23 +198,26 @@ public static class InstallAvailability
         AvailabilityCell Primary(string key, DateOnly date) =>
             DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)));
         // Every cell with a row can borrow; with a region filter the others stay unseen but still take their windows.
-        var cells = byCell.Keys.Select(k => k.Key).Concat(region is null ? [] : [keyOf(region)]).ToHashSet();
+        var cells = byCell.Keys.Select(k => k.Key).Concat(region is null ? [] : [keyOf(region)]).Concat((regions ?? []).Select(keyOf)).ToHashSet();
         return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
     }
 
-    // Windows each calendar cell borrows from secondary techs: the same count as the install sheet's cell for that area
-    // and date. The cells are the calendar's rows, areas when grouped, else territories as the feed names them. Pass
-    // every region's techs and work (after any skill filter): region only picks which cells come back, not who lends.
+    // Windows each calendar cell borrows from secondary techs: the sheet's Borrowed for that area and date, when the
+    // sheet has a row for it. The cells are the calendar's rows, areas when grouped, else territories as the feed names
+    // them. Pass every region's techs and work (after any skill filter): region picks which cells come back, and
+    // inside a group trims that area's techs as on the sheet, but it never drops another area's lenders. regions are
+    // every region the feed has techs in, so which cells can borrow doesn't depend on the dates asked for.
     public static Dictionary<(string Key, DateOnly Date), int> LentWindows(
         IEnumerable<TechDay> techDays,
         IEnumerable<Block> demand,
         IEnumerable<DateOnly> dates,
         bool grouped,
+        IEnumerable<string> regions,
         string? region = null
     )
     {
         Func<string, string> keyOf = grouped ? AreaFor : territory => territory;
-        var lending = Settle(techDays, demand, [.. dates], region, keyOf).Lending;
+        var lending = Settle(techDays, demand, [.. dates], region, keyOf, regions).Lending;
         return lending
             .Lent.Where(l => region is null || InRegion(l.Key.Key, region) || l.Key.Key == keyOf(region))
             .ToDictionary(l => l.Key, l => l.Value.Count);
