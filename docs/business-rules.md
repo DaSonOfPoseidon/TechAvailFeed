@@ -101,6 +101,25 @@ replay of 296 historic cross-region jobs (2026-12-07).
 - Unassigned work counts once (the feed can repeat a row), in the first window it overlaps.
 - Trouble calls run every day, so the TC calendar's Sunday uses the weekday windows.
 
+### Secondary regions in the summary
+
+The same policy as the install sheet's (see [Secondary regions](#secondary-regions)), applied one window at a time. It
+diverges from Q778, which counts only a tech's own area. `Net` is `Available + Secondary - Lent - Unassigned`.
+
+- **Borrowers** are rows with `Net` of 0 or less before any lending, whether the area has no techs left or more
+  unassigned work than techs. A row above 0 borrows nothing, and only a row that exists can borrow, since a tech
+  lent to any other would leave its home and show nowhere. Borrowers go in area-name order.
+- **Lenders** are techs free in that window (the same test as `Available`) whose secondary regions map to the area
+  (`AreaFor`), from another area whose own row had `Net` above 0, and only while that row's `Net` stays above 0 after
+  the loan. A borrower takes every tech its lenders can give, lowest tech id first. A tech lends once per window.
+- `Secondary` counts the techs a row borrowed; `Lent` those its own techs gave away, so a tech counts in one row only.
+  The MDU column is not changed by lending.
+- **The red floor.** A row with `Net` of 0 or less after lending is FULL only when no tech who lists the area is
+  still free in that window, whatever its home row's `Net`. Otherwise it has `SecondaryCover` and the sheet shows it
+  amber with a `*`, as the install sheet does.
+- A region filter shows one area's rows, but the lending uses every area's techs and work (the controller hands in
+  all of them), so a filtered Summary matches the unfiltered one.
+
 ## Outcomes
 
 `Outcomes` records what happened to the work planned for each day.
