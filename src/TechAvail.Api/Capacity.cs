@@ -86,10 +86,12 @@ public class Capacity
         return row;
     }
 
-    public RegionCapacity ForRegion(string region, int secondarySlots = 0)
+    // given: windows this row's techs lent to other rows, no longer free here.
+    public RegionCapacity ForRegion(string region, int secondarySlots = 0, int given = 0)
     {
         var row = new RegionCapacity { Region = region, SecondarySlots = secondarySlots };
         CopyTo(row);
+        row.FreeSlots -= given;
         return row;
     }
 }
@@ -99,8 +101,8 @@ public sealed class RegionCapacity : Capacity
     [JsonPropertyOrder(-1)]
     public string Region { get; init; } = "";
 
-    // Windows this row borrows from techs whose secondary region it is. They are not in free_slots, or in the totals,
-    // since lending moves a window between rows.
+    // Windows this row borrows from techs whose secondary region it is. They are not in free_slots, which drops by what
+    // a row lends, so a window shows once; the day's totals still count each at its home.
     public int SecondarySlots { get; init; }
 }
 
@@ -187,7 +189,7 @@ public static class CapacityRollup
         DateOnly start,
         DateOnly end,
         bool grouped = false,
-        IReadOnlyDictionary<(string Key, DateOnly Date), int>? secondary = null
+        InstallAvailability.CalendarLending? secondary = null
     )
     {
         string Key(string region) => grouped ? InstallAvailability.AreaFor(region) : region;
@@ -212,7 +214,7 @@ public static class CapacityRollup
             Region(block.WorkDate, Key(block.Region)).AddDemand(block);
         }
         // A cell with no techs or work that day can still be lent windows, and they would show nowhere without a row.
-        foreach (var (key, date) in secondary?.Keys ?? [])
+        foreach (var (key, date) in secondary?.Lent.Keys.ToList() ?? [])
             if (date >= start && date <= end)
                 Region(date, key);
         var result = new List<CalendarEntry>();
@@ -223,7 +225,7 @@ public static class CapacityRollup
                 new CalendarEntry(
                     current,
                     Total(current).Finish(),
-                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, secondary?.GetValueOrDefault((name, current)) ?? 0))]
+                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, secondary?.Lent.GetValueOrDefault((name, current)) ?? 0, secondary?.Given.GetValueOrDefault((name, current)) ?? 0))]
                 )
             );
         }

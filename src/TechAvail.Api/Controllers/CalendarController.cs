@@ -99,7 +99,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         // Secondary regions are the install calendar's policy (docs/business-rules.md#secondary-regions). The lenders are
         // every region's techs, so a region filter picks the rows shown, and a territory filter inside a group trims
         // that area as on the sheet. Any region a shift names can borrow, whatever dates the range covers.
-        Dictionary<(string Key, DateOnly Date), int>? lent = null;
+        InstallAvailability.CalendarLending? lent = null;
         if (secondary && calendar == "install")
         {
             var (allDays, allDemand) = region is null

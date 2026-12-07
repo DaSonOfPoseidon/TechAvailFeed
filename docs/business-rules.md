@@ -90,11 +90,14 @@ replay of 296 historic cross-region jobs (2026-12-07).
 - The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
 - **The calendar** (install only) serves a row's borrowed windows as `secondary_slots` (`InstallAvailability.LentWindows`,
   the same pass as the sheet's `Borrowed`), so a grouped row matches the sheet's cell for that area and date. Its
-  cells are the rows: areas when grouped, else territories. `free_slots` and the totals don't change, since a window
-  moves between rows; a cell with no techs or work that day gets a row for the windows it borrows, and any region a
-  shift names can borrow, so a day reads the same alone as inside a longer range. The sheet only lets areas with
-  techs on its own dates borrow, so the two differ for an area with shifts only on other dates: it has no sheet row, and
-  only the calendar lends to it (and takes those windows from their homes). A region filter picks the rows shown
+  cells are the rows: areas when grouped, else territories. A lending row's `free_slots` drops by the windows it gives
+  (the sheet's `Given`) and the borrower shows them as `secondary_slots`, so a window appears once; the day's totals
+  still count each at its home. A cell with no techs or work that day gets a row for the windows it borrows, and any
+  region a shift names can borrow, so a day reads the same alone as inside a longer range. The sheet lets only areas
+  with techs on its own dates borrow, so the two differ for a borrowing area with shifts only on other dates, or none
+  left after the skill filter: it has no sheet row, only the calendar lends to it, and the windows it takes change its
+  lenders' homes and the counts of any area that borrows after it. The calendar is install only: the TC calendar shows
+  no `secondary_slots` (the TC Summary rows do lend). A region filter picks the rows shown
   (inside a group a territory filter also trims that area's techs, as on the sheet), a skill filter narrows the lenders
   too, and the covered (red-floor) flag has no calendar marker.
 

@@ -202,13 +202,18 @@ public static class InstallAvailability
         return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
     }
 
-    // Windows each calendar cell borrows from secondary techs: the sheet's Borrowed for that area and date. The cells
-    // are the calendar's rows, areas when grouped, else territories as the feed names them. Pass every region's techs
-    // and work (after any skill filter): region picks which cells come back, and inside a group trims that area's techs
-    // as on the sheet, but it never drops another area's lenders. regions are every region the feed has shifts in, so a
-    // day reads the same alone as in a longer range. The sheet only lets areas with techs on its own dates borrow, so
-    // the two differ where an area has none there: no sheet row, so only the calendar lends to it.
-    public static Dictionary<(string Key, DateOnly Date), int> LentWindows(
+    // Lent: windows each calendar cell borrows from secondary techs (the sheet's Borrowed for that area and date).
+    // Given: windows its own techs gave away, which the row stops counting as free.
+    public sealed record CalendarLending(Dictionary<(string Key, DateOnly Date), int> Lent, Dictionary<(string Key, DateOnly Date), int> Given);
+
+    // The cells are the calendar's rows, areas when grouped, else territories as the feed names them. Pass every
+    // region's techs and work (after any skill filter): region picks which cells come back, and inside a group trims
+    // that area's techs as on the sheet, but it never drops another area's lenders. regions are every region the feed
+    // has shifts in, so a day reads the same alone as in a longer range. The sheet lets only areas with techs on its
+    // own dates borrow, so the two differ for an area with shifts only on other dates, or none left after the skill
+    // filter: it has no sheet row, so only the calendar lends to it, and the windows it takes change its lenders' homes
+    // and the counts of any area borrowing after it.
+    public static CalendarLending LentWindows(
         IEnumerable<TechDay> techDays,
         IEnumerable<Block> demand,
         IEnumerable<DateOnly> dates,
@@ -219,9 +224,11 @@ public static class InstallAvailability
     {
         Func<string, string> keyOf = grouped ? AreaFor : territory => territory;
         var lending = Settle(techDays, demand, [.. dates], region, keyOf, regions).Lending;
-        return lending
-            .Lent.Where(l => region is null || InRegion(l.Key.Key, region) || l.Key.Key == keyOf(region))
-            .ToDictionary(l => l.Key, l => l.Value.Count);
+        bool Shown((string Key, DateOnly Date) cell) => region is null || InRegion(cell.Key, region) || cell.Key == keyOf(region);
+        return new CalendarLending(
+            lending.Lent.Where(l => Shown(l.Key)).ToDictionary(l => l.Key, l => l.Value.Count),
+            lending.Given.Where(g => Shown(g.Key)).ToDictionary(g => g.Key, g => g.Value)
+        );
     }
 
     // dates are the grid's columns, in order (Availability.ExportDates).

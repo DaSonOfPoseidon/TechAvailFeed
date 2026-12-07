@@ -299,7 +299,7 @@ public partial class InstallAvailabilityTests
     }
 
     static Dictionary<(string Key, DateOnly Date), int> Lent(TechDay[] techs, int days = 1, bool grouped = true, string? region = null) =>
-        InstallAvailability.LentWindows(techs, [], Dates(Friday, days), grouped, techs.Select(t => t.Region), region);
+        InstallAvailability.LentWindows(techs, [], Dates(Friday, days), grouped, techs.Select(t => t.Region), region).Lent;
 
     // The calendar's count of borrowed windows is the sheet's Borrowed for the same area and date.
     [Fact]
@@ -310,6 +310,8 @@ public partial class InstallAvailabilityTests
         var lent = Lent(techs);
         Assert.Equal(grid.Rows.Where(r => r.Days[0].Borrowed > 0).Select(r => (r.Area, r.Days[0].Borrowed)), lent.Select(l => (l.Key.Key, l.Value)));
         Assert.Equal(4, lent[("Carrollton", Friday)]);
+        // Marshall gave those 4 windows away, which is what its sheet cell lost.
+        Assert.Equal(4, InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), true, techs.Select(t => t.Region)).Given[("Marshall", Friday)]);
     }
 
     [Fact]
@@ -348,7 +350,7 @@ public partial class InstallAvailabilityTests
     public void Which_cells_can_borrow_does_not_depend_on_the_dates_asked_for()
     {
         TechDay[] techs = [Windowed(Saturday, "Albany", "a1", 4, 8), Lends(Windowed(Friday, "Marshall", "m1", 4, 8, 10, 13, 15), "Albany")];
-        var friday = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, techs.Select(t => t.Region));
+        var friday = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, techs.Select(t => t.Region)).Lent;
         Assert.Equal(Lent(techs, days: 2)[("Albany", Friday)], friday[("Albany", Friday)]);
     }
 }

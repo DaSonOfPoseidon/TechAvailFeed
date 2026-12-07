@@ -302,8 +302,9 @@ public class ApiTests
         using var api = new Api(Lending);
         var grouped = await api.Get("/api/v1/calendar/2026-10-06?regions=grouped");
         Assert.Equal((3, 0), (SecondarySlots(grouped, "Central MO"), SecondarySlots(grouped, "STL Area")));
-        // The windows are lent, not added: free_slots stays what each row's own techs have.
-        Assert.Equal(4, grouped["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "STL Area")!["free_slots"]!.GetValue<int>());
+        // A window shows once: STL Area gave 3 of its 4 away, and Central MO shows them as +3. The day's total is unchanged.
+        Assert.Equal(1, grouped["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "STL Area")!["free_slots"]!.GetValue<int>());
+        Assert.Equal(0, grouped["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "Central MO")!["free_slots"]!.GetValue<int>());
         Assert.Equal(4, grouped["totals"]!["free_slots"]!.GetValue<int>());
         var week = await api.Get("/api/v1/calendar?days=2&regions=grouped");
         Assert.Equal(3, SecondarySlots(week["days"]![0]!, "Central MO"));
