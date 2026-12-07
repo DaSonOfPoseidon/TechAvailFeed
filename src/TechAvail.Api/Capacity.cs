@@ -86,9 +86,9 @@ public class Capacity
         return row;
     }
 
-    public RegionCapacity ForRegion(string region)
+    public RegionCapacity ForRegion(string region, int secondarySlots = 0)
     {
-        var row = new RegionCapacity { Region = region };
+        var row = new RegionCapacity { Region = region, SecondarySlots = secondarySlots };
         CopyTo(row);
         return row;
     }
@@ -98,6 +98,10 @@ public sealed class RegionCapacity : Capacity
 {
     [JsonPropertyOrder(-1)]
     public string Region { get; init; } = "";
+
+    // Windows this row borrows from techs whose secondary region it is. They are not in free_slots, or in the totals,
+    // since lending moves a window between rows.
+    public int SecondarySlots { get; init; }
 }
 
 public sealed class DatedCapacity : Capacity
@@ -176,13 +180,14 @@ public static class CapacityRollup
     }
 
     // Pass days and demand already filtered. Grouped rolls the per-region rows up to InstallAvailability's areas,
-    // summing the underlying counts and hours.
+    // summing the underlying counts and hours. secondary is InstallAvailability.LentWindows, keyed like the rows.
     public static List<CalendarEntry> Entries(
         IEnumerable<TechDay> days,
         IEnumerable<Block> demand,
         DateOnly start,
         DateOnly end,
-        bool grouped = false
+        bool grouped = false,
+        IReadOnlyDictionary<(string Key, DateOnly Date), int>? secondary = null
     )
     {
         string Key(string region) => grouped ? InstallAvailability.AreaFor(region) : region;
@@ -206,6 +211,10 @@ public static class CapacityRollup
             Total(block.WorkDate).AddDemand(block);
             Region(block.WorkDate, Key(block.Region)).AddDemand(block);
         }
+        // A cell with no techs or work that day can still be lent windows, and they would show nowhere without a row.
+        foreach (var (key, date) in secondary?.Keys ?? [])
+            if (date >= start && date <= end)
+                Region(date, key);
         var result = new List<CalendarEntry>();
         for (var current = start; current <= end; current = current.AddDays(1))
         {
@@ -214,7 +223,7 @@ public static class CapacityRollup
                 new CalendarEntry(
                     current,
                     Total(current).Finish(),
-                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name))]
+                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, secondary?.GetValueOrDefault((name, current)) ?? 0))]
                 )
             );
         }

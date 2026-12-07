@@ -84,12 +84,12 @@ public static class InstallAvailability
         return Cell(0, 0, techs.Any(t => t.OnTimeOff) ? NoTechs : Closed);
     }
 
-    // Used: free windows taken per area and day. Spare: every tech-day's windows still free. Unplaced: per area and
+    // Used: free windows taken per cell and day. Spare: every tech-day's windows still free. Unplaced: per cell and
     // day, the windows of each job or ticket that found no free window, in placement order.
     sealed record Placement(
-        Dictionary<(string Area, DateOnly Date), int> Used,
+        Dictionary<(string Key, DateOnly Date), int> Used,
         List<OpenWindows> Spare,
-        Dictionary<(string Area, DateOnly Date), List<List<DateTime>>> Unplaced
+        Dictionary<(string Key, DateOnly Date), List<List<DateTime>>> Unplaced
     );
 
     // Takes the windows from the one tech that has most of them open (then the one with the fewest open, then by
@@ -110,13 +110,18 @@ public static class InstallAvailability
     }
 
     // Unassigned work will land in an open slot if one exists, so each job or ticket takes the free windows it is
-    // scheduled in from one tech in its area. Longest first, so a short job doesn't break up a tech a longer one
+    // scheduled in from one tech in its cell. Longest first, so a short job doesn't break up a tech a longer one
     // needs. Pass demand already filtered (CapacityRollup.UnassignedWork).
-    static Placement Place(Dictionary<(string Area, DateOnly Date), List<TechDay>> byCell, IEnumerable<Block> demand, HashSet<DateOnly> wanted)
+    static Placement Place(
+        Dictionary<(string Key, DateOnly Date), List<TechDay>> byCell,
+        IEnumerable<Block> demand,
+        HashSet<DateOnly> wanted,
+        Func<string, string> keyOf
+    )
     {
         var open = byCell.ToDictionary(c => c.Key, c => c.Value.Select(t => new OpenWindows(t, t.FreeWindowStarts)).ToList());
-        var used = new Dictionary<(string Area, DateOnly Date), int>();
-        var unplaced = new Dictionary<(string Area, DateOnly Date), List<List<DateTime>>>();
+        var used = new Dictionary<(string Key, DateOnly Date), int>();
+        var unplaced = new Dictionary<(string Key, DateOnly Date), List<List<DateTime>>>();
         var work = demand
             .Where(b => b.Region.Length > 0 && wanted.Contains(b.WorkDate))
             .DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))
@@ -128,7 +133,7 @@ public static class InstallAvailability
             .ThenBy(w => w.Block.Kind, StringComparer.Ordinal);
         foreach (var (block, windows) in work)
         {
-            var cell = (AreaFor(block.Region), block.WorkDate);
+            var cell = (keyOf(block.Region), block.WorkDate);
             var hits = open.TryGetValue(cell, out var techs) ? Take(techs, windows) : 0;
             if (hits > 0)
                 used[cell] = used.GetValueOrDefault(cell) + hits;
@@ -169,6 +174,45 @@ public static class InstallAvailability
         return cells.Any(c => c.SecondaryCover) ? total with { Status = Limited, SecondaryCover = true } : total;
     }
 
+    // A cell is a key from keyOf and a day: AreaFor on the sheet; on the calendar, that or the feed's own territory name.
+    sealed record Pass(Dictionary<(string Key, DateOnly Date), List<TechDay>> ByCell, Func<string, DateOnly, AvailabilityCell> Primary, Lending Lending);
+
+    static Pass Settle(IEnumerable<TechDay> techDays, IEnumerable<Block> demand, HashSet<DateOnly> wanted, string? region, Func<string, string> keyOf)
+    {
+        // A territory filter inside a group shows only that territory's techs and work; other cells stay whole, since
+        // their techs can lend to the shown one.
+        bool Kept(string territory) => region is null || keyOf(territory) != keyOf(region) || InRegion(territory, region);
+        var byCell = techDays
+            .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
+            .Where(d => Kept(d.Region))
+            .GroupBy(d => (Key: keyOf(d.Region), d.WorkDate))
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted, keyOf);
+        AvailabilityCell Primary(string key, DateOnly date) =>
+            DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)));
+        // Every cell with a row can borrow; with a region filter the others stay unseen but still take their windows.
+        var cells = byCell.Keys.Select(k => k.Key).Concat(region is null ? [] : [keyOf(region)]).ToHashSet();
+        return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
+    }
+
+    // Windows each calendar cell borrows from secondary techs: the same count as the install sheet's cell for that area
+    // and date. The cells are the calendar's rows, areas when grouped, else territories as the feed names them. Pass
+    // every region's techs and work (after any skill filter): region only picks which cells come back, not who lends.
+    public static Dictionary<(string Key, DateOnly Date), int> LentWindows(
+        IEnumerable<TechDay> techDays,
+        IEnumerable<Block> demand,
+        IEnumerable<DateOnly> dates,
+        bool grouped,
+        string? region = null
+    )
+    {
+        Func<string, string> keyOf = grouped ? AreaFor : territory => territory;
+        var lending = Settle(techDays, demand, [.. dates], region, keyOf).Lending;
+        return lending
+            .Lent.Where(l => region is null || InRegion(l.Key.Key, region) || l.Key.Key == keyOf(region))
+            .ToDictionary(l => l.Key, l => l.Value.Count);
+    }
+
     // dates are the grid's columns, in order (Availability.ExportDates).
     public static InstallGrid Build(
         IEnumerable<TechDay> techDays,
@@ -178,27 +222,14 @@ public static class InstallAvailability
         string? region = null
     )
     {
-        var wanted = dates.ToHashSet();
-        // A territory filter inside a group shows only that territory's techs and work; other areas stay whole, since
-        // their techs can lend to the shown one.
-        bool Kept(string territory) => region is null || AreaFor(territory) != AreaFor(region) || InRegion(territory, region);
-        var byCell = techDays
-            .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
-            .Where(d => Kept(d.Region))
-            .GroupBy(d => (Area: AreaFor(d.Region), d.WorkDate))
-            .ToDictionary(g => g.Key, g => g.ToList());
-        var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted);
-        AvailabilityCell Primary(string area, DateOnly date) =>
-            DayCell(date, byCell.GetValueOrDefault((area, date), []), placement.Used.GetValueOrDefault((area, date)));
-        List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Area).Distinct().Order(StringComparer.Ordinal)];
-        // Every area with a row can borrow; with a region filter the others stay unseen but still take their windows.
-        var lending = SecondaryLending.Lend(placement.Spare, byCell.Keys.Select(k => k.Area).Concat(areas).ToHashSet(), AreaFor, Primary, placement.Unplaced);
+        var (byCell, primary, lending) = Settle(techDays, demand, [.. dates], region, AreaFor);
+        List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Key).Distinct().Order(StringComparer.Ordinal)];
 
         List<AvailabilityRow> rows =
         [
             .. areas.Select(area =>
             {
-                List<AvailabilityCell> cells = [.. dates.Select(d => Settled(Primary(area, d), lending, (area, d)))];
+                List<AvailabilityCell> cells = [.. dates.Select(d => Settled(primary(area, d), lending, (area, d)))];
                 return new AvailabilityRow(area, cells, Total(cells));
             }),
         ];
@@ -206,7 +237,7 @@ public static class InstallAvailability
         List<int> starts =
         [
             .. byCell
-                .Where(c => shown.Contains(c.Key.Area))
+                .Where(c => shown.Contains(c.Key.Key))
                 .SelectMany(c => c.Value.SelectMany(t => t.BookableWindowStarts))
                 .Concat(lending.Lent.Where(l => shown.Contains(l.Key.Key)).SelectMany(l => l.Value))
                 .Select(s => s.Hour)

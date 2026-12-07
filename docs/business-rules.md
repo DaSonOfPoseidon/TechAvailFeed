@@ -88,6 +88,11 @@ replay of 296 historic cross-region jobs (2026-12-07).
   that territory's techs and work, as it always has, so its cell can borrow where the whole area wouldn't. A lent
   window's start also joins the note's window list.
 - The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
+- **The calendar** (install only) serves a row's borrowed windows as `secondary_slots` (`InstallAvailability.LentWindows`,
+  the same pass as the sheet's `Borrowed`), so a grouped row matches the sheet's cell for that area and date. Its
+  cells are the rows: areas when grouped, else territories. `free_slots` and the totals don't change, since a window
+  moves between rows; a cell with no techs or work that day gets a row for the windows it borrows. A region filter picks
+  the rows shown, a skill filter narrows the lenders too, and the covered (red-floor) flag has no calendar marker.
 
 ## Window summary (Q778)
 

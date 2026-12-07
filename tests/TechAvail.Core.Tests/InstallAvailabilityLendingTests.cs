@@ -297,4 +297,47 @@ public partial class InstallAvailabilityTests
         var noTechs = CellOf(Lending([Off(Friday, "Carrollton"), limitedHome]), "Carrollton");
         Assert.Equal((InstallAvailability.NoTechs, 0, false), (noTechs.Status, noTechs.Borrowed, noTechs.SecondaryCover));
     }
+
+    // The calendar's count of borrowed windows is the sheet's Borrowed for the same area and date.
+    [Fact]
+    public void The_calendar_lends_the_windows_the_sheet_borrows()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton"), FullArea("Albany", 4, "a1")];
+        var grid = Lending(techs);
+        var lent = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true);
+        Assert.Equal(grid.Rows.Where(r => r.Days[0].Borrowed > 0).Select(r => (r.Area, r.Days[0].Borrowed)), lent.Select(l => (l.Key.Key, l.Value)));
+        Assert.Equal(4, lent[("Carrollton", Friday)]);
+    }
+
+    [Fact]
+    public void A_region_filter_picks_the_cell_but_not_the_lenders()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")];
+        Assert.Equal(4, InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, region: "Carrollton")[("Carrollton", Friday)]);
+        // Marshall lends but borrows nothing, so its own filter shows no lent windows.
+        Assert.Empty(InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, region: "Marshall"));
+    }
+
+    [Fact]
+    public void Ungrouped_territories_in_one_area_lend_to_each_other_and_grouped_ones_do_not()
+    {
+        TechDay[] techs = [FullArea("Columbia Core"), SlowHome("m1", "Jefferson City Area", 5, "Columbia Core")];
+        var ungrouped = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: false);
+        Assert.Equal(4, ungrouped[("Columbia Core", Friday)]);
+        Assert.Empty(InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true));
+        // A territory filter inside a group trims that area to the territory, as the sheet does.
+        Assert.Equal(4, InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: false, region: "Central MO")[("Columbia Core", Friday)]);
+    }
+
+    [Fact]
+    public void A_cell_with_no_techs_that_day_still_borrows()
+    {
+        // Albany has a tech on Friday only; on Saturday its cell is Closed, so Marshall's Saturday windows go there.
+        TechDay[] techs =
+        [
+            Windowed(Friday, "Albany", "a1", 4, 8),
+            Lends(Windowed(Saturday, "Marshall", "m1", 4, 8, 10, 13, 15), "Albany"),
+        ];
+        Assert.True(InstallAvailability.LentWindows(techs, [], Dates(Friday, 2), grouped: true).ContainsKey(("Albany", Saturday)));
+    }
 }

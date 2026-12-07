@@ -113,4 +113,24 @@ public class CapacityTests
         Assert.DoesNotContain("u9", CapacityRollup.UnassignedWork(blocks, Mon, Tue).Select(b => b.RefId));
         Assert.Equal(["u9"], CapacityRollup.UnassignedWork(blocks, Mon, Tue, calendar: "tc").Select(b => b.RefId));
     }
+
+    [Fact]
+    public void Lent_windows_show_on_the_region_row_and_a_row_with_no_techs_is_added_for_them()
+    {
+        var days = Availability.TechDays(Blocks, Early, Mon, Tue);
+        var lent = new Dictionary<(string Key, DateOnly Date), int> { [("North", Mon)] = 2, [("East", Mon)] = 1 };
+        var entries = CapacityRollup.Entries(days, [], Mon, Tue, secondary: lent);
+        Assert.Equal([("East", 1), ("North", 2), ("South", 0)], entries[0].ByRegion.Select(r => (r.Region, r.SecondarySlots)));
+        // East has no techs or work: the lent window is all it shows.
+        Assert.Equal((0, 0), (entries[0].ByRegion[0].FreeSlots, entries[0].ByRegion[0].TechsOn));
+        Assert.Equal(6, entries[0].Totals.FreeSlots);
+        Assert.All(entries[1].ByRegion, r => Assert.Equal(0, r.SecondarySlots));
+    }
+
+    [Fact]
+    public void Lent_windows_outside_the_range_are_ignored()
+    {
+        var lent = new Dictionary<(string Key, DateOnly Date), int> { [("North", Mon.AddDays(5))] = 2 };
+        Assert.All(CapacityRollup.Entries([], [], Mon, Tue, secondary: lent), e => Assert.Empty(e.ByRegion));
+    }
 }
