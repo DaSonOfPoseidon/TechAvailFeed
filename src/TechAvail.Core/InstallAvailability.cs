@@ -146,7 +146,7 @@ public static class InstallAvailability
     // could still cover reads Limited.
     static AvailabilityCell Settled(AvailabilityCell primary, Lending lending, (string Area, DateOnly Date) cell)
     {
-        var (lent, given, placed) = (lending.Lent.GetValueOrDefault(cell), lending.Given.GetValueOrDefault(cell), lending.Placed.GetValueOrDefault(cell));
+        var (lent, given, placed) = (lending.Lent.GetValueOrDefault(cell)?.Count ?? 0, lending.Given.GetValueOrDefault(cell), lending.Placed.GetValueOrDefault(cell));
         var settled = primary;
         if (lent > 0 || given > 0)
         {
@@ -179,15 +179,20 @@ public static class InstallAvailability
     )
     {
         var wanted = dates.ToHashSet();
+        // A territory filter inside a group shows only that territory's techs and work; other areas stay whole, since
+        // their techs can lend to the shown one.
+        bool Kept(string territory) => region is null || AreaFor(territory) != AreaFor(region) || InRegion(territory, region);
         var byCell = techDays
             .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
+            .Where(d => Kept(d.Region))
             .GroupBy(d => (Area: AreaFor(d.Region), d.WorkDate))
             .ToDictionary(g => g.Key, g => g.ToList());
-        var placement = Place(byCell, demand, wanted);
+        var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted);
         AvailabilityCell Primary(string area, DateOnly date) =>
             DayCell(date, byCell.GetValueOrDefault((area, date), []), placement.Used.GetValueOrDefault((area, date)));
-        var lending = SecondaryLending.Lend(placement.Spare, AreaFor, Primary, placement.Unplaced);
         List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Area).Distinct().Order(StringComparer.Ordinal)];
+        // Every area with a row can borrow; with a region filter the others stay unseen but still take their windows.
+        var lending = SecondaryLending.Lend(placement.Spare, byCell.Keys.Select(k => k.Area).Concat(areas).ToHashSet(), AreaFor, Primary, placement.Unplaced);
 
         List<AvailabilityRow> rows =
         [
@@ -203,6 +208,7 @@ public static class InstallAvailability
             .. byCell
                 .Where(c => shown.Contains(c.Key.Area))
                 .SelectMany(c => c.Value.SelectMany(t => t.BookableWindowStarts))
+                .Concat(lending.Lent.Where(l => shown.Contains(l.Key.Key)).SelectMany(l => l.Value))
                 .Select(s => s.Hour)
                 .Distinct()
                 .Order(),

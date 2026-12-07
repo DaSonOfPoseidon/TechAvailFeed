@@ -182,6 +182,43 @@ public partial class InstallAvailabilityTests
     }
 
     [Fact]
+    public void A_territory_filter_inside_a_group_counts_only_that_territory_but_still_borrows()
+    {
+        // Jefferson City's four free windows keep the area Open; the territory filter leaves them out, so it borrows.
+        TechDay[] techs =
+        [
+            FullArea("Columbia Core"),
+            Windowed(Friday, "Jefferson City Area", "j1", 4, 8, 10, 13, 15),
+            SlowHome("m1", "Marshall", 5, "Central MO"),
+        ];
+        var area = CellOf(Lending(techs, region: "Central MO"), "Central MO");
+        Assert.Equal((4, 8, 0), (area.Free, area.Bookable, area.Borrowed));
+        var territory = CellOf(Lending(techs, region: "Columbia Core"), "Central MO");
+        Assert.Equal((4, 8, 4), (territory.Free, territory.Bookable, territory.Borrowed));
+    }
+
+    [Fact]
+    public void A_secondary_region_with_no_cell_is_not_lent_to()
+    {
+        var grid = Lending([SlowHome("m1", "Marshall", 5, "Nowhere")]);
+        Assert.Equal(["Marshall"], grid.Rows.Select(r => r.Area));
+        Assert.Equal(5, CellOf(grid, "Marshall").Free);
+    }
+
+    [Fact]
+    public void A_lent_window_adds_its_start_to_the_windows_listed_for_the_area()
+    {
+        // Carrollton's own techs cover 8-12; m1 lends its only free window, 5-7.
+        TechDay[] techs =
+        [
+            FullArea("Carrollton") with { BookableWindowStarts = [new(2026, 10, 16, 8, 0, 0), new(2026, 10, 16, 10, 0, 0)] },
+            Lends(Windowed(Friday, "Marshall", "m1", 1, 17), "Carrollton"),
+            Windowed(Friday, "Marshall", "m3", 3, 8, 10, 13),
+        ];
+        Assert.Equal([8, 10, 17], Lending(techs, region: "Carrollton").WindowStarts);
+    }
+
+    [Fact]
     public void A_secondary_region_inside_a_group_lends_to_the_whole_area()
     {
         var grid = Lending([FullArea("Jefferson City Area"), SlowHome("m1", "Marshall", 5, "Columbia Core")]);

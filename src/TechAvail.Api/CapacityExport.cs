@@ -33,7 +33,14 @@ public static class CapacityExport
 
     public static string AvailabilityNote(InstallGrid grid) =>
         $"Availability: the share of an area's 2-hour booking windows {(grid.WindowStarts.Count > 0 ? $"({InstallAvailability.WindowList(grid.WindowStarts)}) " : "")}"
-        + "that its working techs still have free to book minus unassigned jobs and tickets.";
+        + "that its working techs still have free to book minus unassigned jobs and tickets."
+        + (
+            grid.Rows.SelectMany(r => r.Days.Append(r.Total)).Any(Starred)
+                ? " * includes booking windows lent by techs whose secondary region is the area, which the lending area no longer counts."
+                : ""
+        );
+
+    static bool Starred(AvailabilityCell cell) => cell.Borrowed > 0 || cell.SecondaryCover;
 
     internal static readonly (string Name, object? Text)[] Definitions =
     [
@@ -42,7 +49,8 @@ public static class CapacityExport
             "Install availability sheet: free booking windows / bookable windows (windows wholly inside a tech's "
                 + "shift, minus lunch and time off, booked or not), per VP area. Today's only count if they start at "
                 + "least 30 minutes after the export. Each unassigned job or ticket takes the free windows it is scheduled in "
-                + "from one tech in its area, so a window it fills isn't counted as free."
+                + "from one tech in its area, so a window it fills isn't counted as free. A window lent to another area "
+                + "(see *) moves from the lending area's free and bookable counts to the borrowing area's."
         ),
         (
             "Status",
@@ -53,7 +61,8 @@ public static class CapacityExport
         (
             "*",
             "Install availability sheet: includes booking windows lent by techs whose secondary region is this area, "
-                + "only when this area's own techs are all booked or out, and only from techs whose own area stays Open. "
+                + "only when this area reads Full (0%), No Techs or Closed with no techs scheduled, and only from techs "
+                + "whose own area stays Open (30% or more) after the window goes. "
                 + "A starred Limited cell that shows 0% is Full by the numbers, but a tech who lists the area as a "
                 + "secondary region still has a window free, so it isn't marked red."
         ),
@@ -145,7 +154,7 @@ public static class CapacityExport
             foreach (var cell in area.Days.Append(area.Total))
             {
                 var target = ws.Cell(row, ++column);
-                var starred = cell.Borrowed > 0 || cell.SecondaryCover;
+                var starred = Starred(cell);
                 if (cell.Share is { } share)
                 {
                     target.Value = share;

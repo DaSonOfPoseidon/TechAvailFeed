@@ -1,10 +1,10 @@
 namespace TechAvail.Core;
 
 // Windows lent, given, placed and covered per cell (a key from the caller's key function, and a day).
-// Lent: windows the key's cell received. Given: windows its techs gave away. Placed: unplaced work put on the lent
-// windows. Covered: some tech from another key that lists this one still has a window free.
+// Lent: the starts of the windows the key's cell received. Given: windows its techs gave away. Placed: unplaced work
+// put on the lent windows. Covered: some tech from another key that lists this one still has a window free.
 public sealed record Lending(
-    IReadOnlyDictionary<(string Key, DateOnly Date), int> Lent,
+    IReadOnlyDictionary<(string Key, DateOnly Date), List<DateTime>> Lent,
     IReadOnlyDictionary<(string Key, DateOnly Date), int> Given,
     IReadOnlyDictionary<(string Key, DateOnly Date), int> Placed,
     IReadOnlySet<(string Key, DateOnly Date)> Covered
@@ -16,15 +16,17 @@ public static class SecondaryLending
     sealed record Candidate(OpenWindows Windows, string Home, List<string> Wants);
 
     // techs hold their windows left after placing unassigned work, and lose the windows they lend. primary is a cell
-    // before lending; unplaced holds each cell's work that found no window, in placement order.
+    // before lending; unplaced holds each cell's work that found no window, in placement order. Only keys in cells are
+    // lent to: a window lent to a key with no cell would leave its home and show nowhere.
     public static Lending Lend(
         IEnumerable<OpenWindows> techs,
+        IReadOnlySet<string> cells,
         Func<string, string> keyOf,
         Func<string, DateOnly, AvailabilityCell> primary,
         IReadOnlyDictionary<(string Key, DateOnly Date), List<List<DateTime>>> unplaced
     )
     {
-        Dictionary<(string Key, DateOnly Date), int> lent = [];
+        Dictionary<(string Key, DateOnly Date), List<DateTime>> lent = [];
         Dictionary<(string Key, DateOnly Date), int> given = [];
         Dictionary<(string Key, DateOnly Date), int> placed = [];
         HashSet<(string Key, DateOnly Date)> covered = [];
@@ -33,7 +35,7 @@ public static class SecondaryLending
             .Select(t =>
             {
                 var home = keyOf(t.Tech.Region);
-                return new Candidate(t, home, [.. t.Tech.SecondaryRegions.Select(keyOf).Where(k => k != home).Distinct()]);
+                return new Candidate(t, home, [.. t.Tech.SecondaryRegions.Select(keyOf).Where(k => k != home && cells.Contains(k)).Distinct()]);
             })
             .ToList();
         foreach (var day in candidates.GroupBy(c => c.Windows.Tech.WorkDate))
@@ -79,11 +81,13 @@ public static class SecondaryLending
                     var (free, bookable) = Home(lender.Home);
                     homes[lender.Home] = (free - 1, bookable - 1);
                     given[(lender.Home, date)] = given.GetValueOrDefault((lender.Home, date)) + 1;
-                    lent[cell] = lent.GetValueOrDefault(cell) + 1;
                     if (!lentBy.TryGetValue(lender, out var pool))
                         lentBy[lender] = pool = new OpenWindows(lender.Windows.Tech, []);
                     pool.Open.Add(window);
                 }
+                List<DateTime> windowsLent = [.. lentBy.Values.SelectMany(o => o.Open).Order()];
+                if (windowsLent.Count > 0)
+                    lent[cell] = windowsLent;
                 foreach (var windows in unplaced.GetValueOrDefault(cell) ?? [])
                 {
                     var hits = InstallAvailability.Take(lentBy.Values, windows);

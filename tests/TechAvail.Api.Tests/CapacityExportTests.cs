@@ -311,6 +311,35 @@ public class CapacityExportTests
         Assert.Equal(3.0 / 4, oneRow.Cell(2).GetDouble());
     }
 
+    // The filter picks the area shown; the techs lending to it come from other areas.
+    [DbFact]
+    public async Task A_region_filter_still_borrows_windows_from_other_areas()
+    {
+        using var db = new TestDatabase();
+        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
+        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
+        // North's one tech is booked solid (0 of 4 windows free); South's is all free and lists North.
+        feed.Blocks.AddRange(
+            [
+                B("shift", "08:00", "17:00", "a", "North", "INS"),
+                B("job", "08:00", "12:00", "a", reference: "j1"),
+                B("job", "13:00", "17:00", "a", reference: "j2"),
+                B("shift", "08:00", "17:00", "b", "South", "INS") with { SecondaryRegions = "North" },
+            ]
+        );
+        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
+        using var factory = new ApiFactory(db, Now);
+        var client = factory.CreateClient();
+        foreach (var url in new[] { "/api/v1/capacity.xlsx", "/api/v1/capacity.xlsx?region=North" })
+        {
+            using var wb = Open(await (await client.GetAsync(url)).Content.ReadAsByteArrayAsync());
+            var north = wb.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().Single(c => c.GetString() == "North").WorksheetRow().Cell(2);
+            // South gives 3 windows (4/4 down to 1/1); North has 3 of 7 free.
+            Assert.Equal(3.0 / 7, north.GetDouble(), 6);
+            Assert.Equal("0%\"*\"", north.Style.NumberFormat.Format);
+        }
+    }
+
     [DbTheory]
     [InlineData("9999-12-31")]
     [InlineData("9999-12-26")]
