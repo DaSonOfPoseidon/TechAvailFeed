@@ -1,17 +1,23 @@
-# Cases for the rules of .github/claude-ship/lint, run by `hooks/lint.sh check`. One case per line:
+# Cases for the rules of .github/claude-ship/lint, run by claude-ship's `lint.sh check`. One case per line:
 # `hit|miss <rule> <path> <text>`, the text being the rest of the line, literal. A `hit` case passes when the rule
-# reports on that one added line, a `miss` case when it doesn't. Format and the rest: hooks/lint-rules.
+# reports on that one added line, a `miss` case when it doesn't. Format and the rest: the header of claude-ship's lint-rules.
 
 # core-no-tz: a timezone conversion in Core; the API's own use (V1Controller) and a longer name are fine.
 hit core-no-tz src/TechAvail.Core/Availability.cs var local = utc.ToLocalTime();
 hit core-no-tz src/TechAvail.Core/Outcomes.cs var stamp = at.ToUniversalTime();
 hit core-no-tz src/TechAvail.Core/Arrivals.cs var zone = TimeZoneInfo.FindSystemTimeZoneById("America/Chicago");
+hit core-no-tz src/TechAvail.Core/Arrivals.cs var local = at.LocalDateTime;
+hit core-no-tz src/TechAvail.Core/Arrivals.cs var utc = at.UtcDateTime;
+hit core-no-tz src/TechAvail.Core/Arrivals.cs var moved = at.ToOffset(TimeSpan.Zero);
 miss core-no-tz src/TechAvail.Api/Controllers/V1Controller.cs var now = clock.GetUtcNow().ToLocalTime();
 miss core-no-tz src/TechAvail.Core/Availability.cs var local = utc.ToLocalTimeOfDay();
+miss core-no-tz src/TechAvail.Core/Arrivals.cs var label = LocalDateTimeFormat;
 
 # history-comment: a comment that says where the code came from; the same words in code, or in a file type it doesn't check, are fine.
 hit history-comment src/TechAvail.Core/Jeopardy.cs // Ported from the Python report
 hit history-comment src/TechAvail.Api/Xlsx.cs // Copied from the old export
 hit history-comment src/TechAvail.Core/Outcomes.sql -- Ported from the Python view
+miss history-comment src/TechAvail.Core/Jeopardy.cs // Exported from the feed
+miss history-comment src/TechAvail.Core/Jeopardy.cs // Reported from the feed
 miss history-comment src/TechAvail.Core/Jeopardy.cs var label = "Ported from the Python report";
 miss history-comment docs/feed-format.md Ported from the Python report
