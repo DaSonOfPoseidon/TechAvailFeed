@@ -7,7 +7,8 @@ public sealed record AvailabilityCell(int Free, int Bookable, double? Share, str
 
 public sealed record AvailabilityRow(string Area, List<AvailabilityCell> Days, AvailabilityCell Total);
 
-public sealed record InstallGrid(List<DateOnly> Days, List<AvailabilityRow> Rows, List<string> Exceptions);
+// WindowStarts: the start hours of the booking windows some tech in the grid's areas and days could take, sorted.
+public sealed record InstallGrid(List<DateOnly> Days, List<AvailabilityRow> Rows, List<string> Exceptions, List<int> WindowStarts);
 
 // Rules: docs/business-rules.md#install-availability-vp-update
 public static class InstallAvailability
@@ -151,7 +152,26 @@ public static class InstallAvailability
                 return new AvailabilityRow(area, cells, total);
             }),
         ];
-        return new InstallGrid([.. dates], rows, Exceptions([.. dates], today, rows));
+        var shown = areas.ToHashSet();
+        List<int> starts =
+        [
+            .. byCell
+                .Where(c => shown.Contains(c.Key.Area))
+                .SelectMany(c => c.Value.SelectMany(t => t.BookableWindowStarts))
+                .Select(s => s.Hour)
+                .Distinct()
+                .Order(),
+        ];
+        return new InstallGrid([.. dates], rows, Exceptions([.. dates], today, rows), starts);
+    }
+
+    // "8-10, 10-12, 1-3 and 3-5": each window start as a 12-hour range, the last joined with "and".
+    public static string WindowList(IReadOnlyList<int> starts)
+    {
+        var ranges = starts.Select(h => $"{Clock(h)}-{Clock(h + 2)}").ToList();
+        return ranges.Count < 2 ? string.Concat(ranges) : $"{string.Join(", ", ranges[..^1])} and {ranges[^1]}";
+
+        static int Clock(int hour) => (hour + 11) % 12 + 1;
     }
 
     static readonly string[] Unavailable = [Full, NoTechs, Closed];

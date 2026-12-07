@@ -31,9 +31,9 @@ public static class CapacityExport
         (InstallAvailability.Closed, "No techs scheduled, or not a booking day (Sunday)"),
     ];
 
-    public const string AvailabilityNote =
-        "Availability: the share of an area's 2-hour booking windows (8-10, 10-12, 1-3, 3-5, and 5-7 on weekdays) "
-        + "that its working techs still have free to book, once unassigned jobs and tickets have taken the windows they are scheduled in.";
+    public static string AvailabilityNote(InstallGrid grid) =>
+        $"Availability: the share of an area's 2-hour booking windows {(grid.WindowStarts.Count > 0 ? $"({InstallAvailability.WindowList(grid.WindowStarts)}) " : "")}"
+        + "that its working techs still have free to book minus unassigned jobs and tickets.";
 
     internal static readonly (string Name, object? Text)[] Definitions =
     [
@@ -159,7 +159,7 @@ public static class CapacityExport
             Xlsx.Fill(ws.Cell(row, 1), StatusColors[status]);
             ws.Cell(row, 2).Value = meaning;
         }
-        ws.Cell(++row, 1).Value = AvailabilityNote;
+        ws.Cell(++row, 1).Value = AvailabilityNote(grid);
 
         Xlsx.SetWidth(ws.Column(1), 28);
         for (var c = 2; c <= columns; c++)
