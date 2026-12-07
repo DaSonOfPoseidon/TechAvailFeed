@@ -39,6 +39,9 @@ public sealed record TechDay(
 {
     // Starts of the free booking windows (FreeWindows of them); InstallAvailability places unassigned work on them.
     public List<DateTime> FreeWindowStarts { get; init; } = [];
+
+    // Starts of the booking windows wholly inside the tech's available time (BookableWindows of them).
+    public List<DateTime> BookableWindowStarts { get; init; } = [];
 }
 
 public sealed record UnassignedDemand(DateOnly WorkDate, string Region, int Jobs, int Tickets, double Hours);
@@ -264,7 +267,7 @@ public static class Availability
         skills.Split(',').Any(s => codes.Contains(s.Trim().ToUpperInvariant()));
 
     // available must be merged and sorted.
-    public static (List<DateTime> FreeStarts, int Openings, int Bookable) Windows(
+    public static (List<DateTime> FreeStarts, int Openings, List<DateTime> BookableStarts) Windows(
         DateOnly workDate,
         List<(DateTime Start, DateTime End)> available,
         IReadOnlyList<Block> work,
@@ -275,7 +278,8 @@ public static class Availability
         var earliest = Earliest(now, LeadMinutes);
         var hourJobs = HasAnySkill(techSkills, OneHourSkills);
         List<DateTime> free = [];
-        int openings = 0, bookable = 0;
+        List<DateTime> bookable = [];
+        int openings = 0;
         foreach (var start in BookingWindows(workDate).Where(s => s >= earliest))
         {
             List<(DateTime, DateTime)> window = [(start, start + WindowLength)];
@@ -286,7 +290,7 @@ public static class Availability
                 .ToList();
             var wholly = Subtract(window, open).Count == 0;
             if (wholly)
-                bookable++;
+                bookable.Add(start);
             if (inside.Count == 0 && wholly)
                 free.Add(start);
             else if (
@@ -369,7 +373,7 @@ public static class Availability
             var booked = Intersect(available, Merge(work.Select(b => (b.StartsAt, b.EndsAt))));
             var slots = free.GetValueOrDefault((techId, workDate), []);
             var info = segments.Count > 0 ? segments[0] : home.GetValueOrDefault(techId);
-            var (freeStarts, openings, bookable) = Windows(workDate, available, work, info?.Skills ?? "", now);
+            var (freeStarts, openings, bookableStarts) = Windows(workDate, available, work, info?.Skills ?? "", now);
             days.Add(
                 new TechDay(
                     workDate,
@@ -396,10 +400,11 @@ public static class Availability
                     off.Count > 0 || (working.Count == 0 && Intersect(span, leave).Count > 0),
                     freeStarts.Count,
                     openings,
-                    bookable
+                    bookableStarts.Count
                 )
                 {
                     FreeWindowStarts = freeStarts,
+                    BookableWindowStarts = bookableStarts,
                 }
             );
         }

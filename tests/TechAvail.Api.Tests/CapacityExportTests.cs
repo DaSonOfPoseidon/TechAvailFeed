@@ -134,8 +134,34 @@ public class CapacityExportTests
             [InstallAvailability.Open, InstallAvailability.Limited, InstallAvailability.Full, InstallAvailability.NoTechs, InstallAvailability.Closed],
             Enumerable.Range(last + 2, 5).Select(r => ws.Cell(r, 1).GetText())
         );
-        Assert.Equal(CapacityExport.AvailabilityNote, ws.Cell(last + 7, 1).GetText());
-        Assert.DoesNotContain("About", CapacityExport.AvailabilityNote);
+        Assert.Equal(CapacityExport.AvailabilityNote(grid), ws.Cell(last + 7, 1).GetText());
+        Assert.DoesNotContain("About", CapacityExport.AvailabilityNote(grid));
+    }
+
+    [Fact]
+    public void The_availability_note_lists_the_windows_the_grid_offers()
+    {
+        static Block Shift(string end) => B("shift", "08:00", end, "a", "Carrollton", "INS");
+        var day = new DateOnly(2026, 10, 6);
+        var now = new DateTime(2026, 10, 6, 6, 0, 0);
+
+        string Note(string shiftEnd)
+        {
+            var grid = InstallAvailability.Build(Availability.TechDays([Shift(shiftEnd)], now), [], [day], day);
+            using var wb = Open(CapacityExport.Workbook(Chicago, Now, 1, null, [], [], [], grid));
+            var ws = wb.Worksheet(CapacityExport.InstallSheet);
+            return ws.Cell(ws.Column(1).LastCellUsed()!.Address.RowNumber, 1).GetText();
+        }
+
+        Assert.Equal(
+            "Availability: the share of an area's 2-hour booking windows (8-10, 10-12, 1-3 and 3-5) that its working techs still have free to book minus unassigned jobs and tickets.",
+            Note("17:00")
+        );
+        Assert.Contains("(8-10, 10-12, 1-3, 3-5 and 5-7)", Note("19:00"));
+        Assert.Equal(
+            "Availability: the share of an area's 2-hour booking windows that its working techs still have free to book minus unassigned jobs and tickets.",
+            CapacityExport.AvailabilityNote(InstallAvailability.Build([], [], [day], day))
+        );
     }
 
     [Fact]

@@ -41,7 +41,56 @@ public class InstallAvailabilityTests
 
     static List<DateOnly> Dates(DateOnly start, int days) => [.. Enumerable.Range(0, days).Select(start.AddDays)];
 
+    static Block Shift(DateOnly date, string start, string end, string tech = "t1") =>
+        new()
+        {
+            Kind = "shift",
+            WorkDate = date,
+            TechId = tech,
+            TechName = tech,
+            StartsAt = date.ToDateTime(TimeOnly.Parse(start)),
+            EndsAt = date.ToDateTime(TimeOnly.Parse(end)),
+            RefId = $"{tech}-{date:MMdd}",
+            Status = "A",
+            Region = "Carrollton",
+            Skills = "INS",
+        };
+
+    // The grid built from real tech days, as the export does.
+    static InstallGrid GridFrom(List<Block> blocks, params DateOnly[] dates) =>
+        InstallAvailability.Build(Availability.TechDays(blocks, new DateTime(2026, 10, 1, 6, 0, 0)), [], dates, dates[0]);
+
     static AvailabilityRow Row(InstallGrid grid, string area) => grid.Rows.Single(r => r.Area == area);
+
+    [Fact]
+    public void Window_starts_list_only_windows_a_tech_could_take()
+    {
+        // 5-7 closed: nobody covers 17:00-19:00.
+        Assert.Equal([8, 10, 13, 15], GridFrom([Shift(Friday, "08:00", "17:00")], Friday).WindowStarts);
+        Assert.Equal([8, 10, 13, 15, 17], GridFrom([Shift(Friday, "08:00", "17:00"), Shift(Friday, "10:00", "19:00", "t2")], Friday).WindowStarts);
+        Assert.Equal([8, 10, 13, 15], GridFrom([Shift(Saturday, "08:00", "19:00")], Saturday).WindowStarts);
+        Assert.Equal([9, 11, 14, 16], GridFrom([Shift(new DateOnly(2026, 10, 10), "08:00", "18:00")], new DateOnly(2026, 10, 10)).WindowStarts);
+    }
+
+    [Fact]
+    public void Window_starts_ignore_days_outside_the_grid_and_closed_grids()
+    {
+        var blocks = new List<Block> { Shift(Friday, "08:00", "17:00"), Shift(Monday, "08:00", "19:00") };
+        Assert.Equal([8, 10, 13, 15], GridFrom(blocks, Friday).WindowStarts);
+        Assert.Equal([8, 10, 13, 15, 17], GridFrom(blocks, Friday, Monday).WindowStarts);
+        Assert.Empty(GridFrom([Shift(Sunday, "08:00", "17:00")], Sunday).WindowStarts);
+        Assert.Empty(InstallAvailability.Build([], [], Dates(Friday, 1), Friday).WindowStarts);
+    }
+
+    [Theory]
+    [InlineData("8-10, 10-12, 1-3 and 3-5", 8, 10, 13, 15)]
+    [InlineData("8-10, 10-12, 1-3, 3-5 and 5-7", 8, 10, 13, 15, 17)]
+    [InlineData("9-11, 11-1, 2-4 and 4-6", 9, 11, 14, 16)]
+    [InlineData("1-3 and 3-5", 13, 15)]
+    [InlineData("8-10", 8)]
+    [InlineData("")]
+    public void Windows_read_as_twelve_hour_ranges(string expected, params int[] starts) =>
+        Assert.Equal(expected, InstallAvailability.WindowList(starts));
 
     [Fact]
     public void A_renamed_territory_rolls_up_under_its_current_name()

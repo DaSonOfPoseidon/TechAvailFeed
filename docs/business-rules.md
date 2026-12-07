@@ -53,6 +53,9 @@ reasoning that spans more than one member. Keep the two in step.
   unknown name selects nothing. `/filters` lists the `areas` beside `regions`. Arrivals and jeopardy keep their own
   pickers. The dashboard's MBS/Grouped toggle (`regions=grouped` in the query string) sends it from Capacity, Day and Trends,
   and switches the region dropdown to `areas`; the Excel exports ignore it.
+- The note under the legend lists the booking windows the grid offers: the starts that lie wholly inside some tech's
+  available time on the grid's days (`InstallGrid.WindowStarts`), so 5-7 appears only when a tech covers it. Like
+  the counts, a window that starts before now plus the lead time is left out, so a late export can drop today's.
 - Exceptions text covers the same day and next day. A grid shorter than that speaks only for the days it
   has, and one that doesn't start today names its dates instead of "same day/next day". A day every area is
   Closed (a Sunday, or no install techs anywhere) is one exception for all areas.
