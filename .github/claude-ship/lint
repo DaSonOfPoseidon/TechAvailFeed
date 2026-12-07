@@ -5,3 +5,11 @@
 # CapacityExport.cs:187 for a snapshot's time).
 ban core-no-tz warn src/TechAvail.Core/* '(^|[^[:alnum:]_])(TimeZoneInfo|ToUniversalTime|ToLocalTime|LocalDateTime|UtcDateTime|ToOffset)([^[:alnum:]_]|$)' -- Feed and API timestamps are naive local wall-clock times: don't convert them through a timezone in Core.
 ban history-comment warn *.cs,*.ts,*.sql comment '(^|[^[:alnum:]_])([Pp]orted|[Cc]opied) from' -- Say why the code is this way, not where it came from.
+# pitfall: Classifying a rounded double. -> none: rule hit correct code on main (a constant threshold, not a ratio)
+# pitfall: Cloudflare caches by file extension. -> none: cache behaviour is set per route, not on one line
+# pitfall: Clipping a container hides its focus ring. -> none: overflow: hidden is often correct; the link-fill check needs context
+# pitfall: Install rules applied to trouble calls. -> none: a behaviour about which calendars a rule covers, not one line
+# pitfall: Dropping a renamed region from a mapping. -> none: a missing mapping entry leaves no literal signature on a line
+# pitfall: Counting a repeated feed row twice. -> none: dedupe is a missing step, with no literal to flag
+# pitfall: Filtering by range when the dates have gaps. -> none: a bounds check is right for contiguous dates; needs the date set
+# pitfall: Reading missing stats as zero. -> none: tree hit (Kpis.cs:101) already checks status; rule hits correct code
