@@ -197,6 +197,8 @@ public class CapacityExportTests
         Assert.Equal("0%", Format("Zed", 2));
         Assert.Equal("0%", Format("Zed", 3));
         Assert.Contains("lent by techs whose secondary region", About(wb)["*"].GetText());
+        Assert.Contains(" * marks ", CapacityExport.AvailabilityNote(grid));
+        Assert.DoesNotContain(" * marks ", CapacityExport.AvailabilityNote(InstallAvailability.Build([], [], [new DateOnly(2026, 10, 16)], new DateOnly(2026, 10, 16))));
     }
 
     [Fact]

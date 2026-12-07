@@ -83,9 +83,10 @@ replay of 296 historic cross-region jobs (2026-12-07).
   both passes, whatever its home's status. Free, Bookable and Share don't change. No Techs and Closed aren't
   changed. The week Total sums the final cells and follows the same floor, and the exceptions use the final statuses.
 - Only an area with a row can borrow, since a window lent to any other would leave its home and show nowhere. A region
-  filter shows one area, but the grid is built from every area's techs and work (`capacity.xlsx` passes them whole, a
-  territory filter inside a group trims only the shown area), so the shown cell is the same as in the unfiltered sheet.
-  A lent window's start also joins the note's window list.
+  filter shows one area, but the grid is built from every area's techs and work (`capacity.xlsx` passes them whole), so
+  an area filter shows the same cell as the unfiltered sheet. A territory filter inside a group trims the shown area to
+  that territory's techs and work, as it always has, so its cell can borrow where the whole area wouldn't. A lent
+  window's start also joins the note's window list.
 - The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
 
 ## Window summary (Q778)

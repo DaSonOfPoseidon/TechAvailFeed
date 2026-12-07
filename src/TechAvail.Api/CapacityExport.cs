@@ -36,7 +36,7 @@ public static class CapacityExport
         + "that its working techs still have free to book minus unassigned jobs and tickets."
         + (
             grid.Rows.SelectMany(r => r.Days.Append(r.Total)).Any(Starred)
-                ? " * includes booking windows lent by techs whose secondary region is the area, which the lending area no longer counts."
+                ? " * marks an area that counts booking windows lent by techs of other areas, or one kept off Full because such a tech still has a window free."
                 : ""
         );
 
@@ -55,16 +55,16 @@ public static class CapacityExport
         (
             "Status",
             $"Open: {InstallAvailability.LimitedBelow:0%} or more, as shown (whole percent). Limited: under "
-                + $"{InstallAvailability.LimitedBelow:0%}. Full: shows 0% (under half a percent free, or nothing left). No Techs: the area's "
+                + $"{InstallAvailability.LimitedBelow:0%}. Full: shows 0% (under half a percent free, or nothing left) and no tech who lists the area as a secondary region has a window free (see *). No Techs: the area's "
                 + "techs are all on time off. Closed: no tech scheduled, or no booking windows that day (Sunday)."
         ),
         (
             "*",
-            "Install availability sheet: includes booking windows lent by techs whose secondary region is this area, "
-                + "only when this area reads Full (0%), No Techs or Closed with no techs scheduled, and only from techs "
-                + "whose own area stays Open (30% or more) after the window goes. "
-                + "A starred Limited cell that shows 0% is Full by the numbers, but a tech who lists the area as a "
-                + "secondary region still has a window free, so it isn't marked red."
+            "Install availability sheet: a starred cell includes booking windows lent by techs whose secondary region is "
+                + "this area. Windows are lent only when this area reads Full (0%), No Techs or Closed with no techs scheduled, "
+                + "and only from techs whose own area stays Open (30% or more) after the window goes. A star also marks a cell "
+                + "that shows 0% but reads Limited, not Full: a tech from another area who lists it as a secondary region "
+                + "still has a window free, and it isn't counted in the percent."
         ),
         (
             "Techs Available",
