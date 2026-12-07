@@ -119,7 +119,7 @@ diverges from Q778, which counts only a tech's own area. `Net` is `Available + S
   still free in that window, whatever its home row's `Net`. Otherwise it has `SecondaryCover` and the sheet shows it
   amber with a `*`, as the install sheet does.
 - A region filter shows one area's rows, but the lending uses every area's techs and work (the controller hands in
-  all of them), so an area filter shows the same rows as the unfiltered sheet. A territory filter inside a group trims
+  all of them, and the dates come from them too), so an area filter shows the same rows as the unfiltered sheet. A territory filter inside a group trims
   the shown area to that territory's techs and work, as on the install sheet, so its rows can borrow where the whole
   area wouldn't.
 

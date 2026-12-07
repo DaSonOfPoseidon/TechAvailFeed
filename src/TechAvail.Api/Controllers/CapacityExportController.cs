@@ -17,17 +17,13 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
         // Five business days span at most six dates: one Sunday.
         CheckSpan(from, 6);
         var calendars = new CalendarController(Store, Settings, Clock);
-        var (techDays, demand, _) = calendars.CapacityFor(blocks, from, from.AddDays(5), region, skill, calendar);
-        var dates = Availability.ExportDates(from, techDays);
-        var to = dates[^1];
         // The install grid and the Summary keep every region's techs and work, since a tech in another area can lend
-        // windows to the filtered one; they show only the filtered area.
-        var (allDays, allDemand) = (techDays, demand);
-        if (region is not null)
-        {
-            var whole = calendars.CapacityFor(blocks, from, from.AddDays(5), null, skill, calendar);
-            (allDays, allDemand) = (whole.Days, whole.Demand);
-        }
+        // windows to the filtered one; they show only the filtered area. The dates come from those techs too, so a
+        // filtered sheet keeps the Sunday the unfiltered one does.
+        var (allDays, allDemand, _) = calendars.CapacityFor(blocks, from, from.AddDays(5), null, skill, calendar);
+        var demand = region is null ? allDemand : calendars.CapacityFor(blocks, from, from.AddDays(5), region, skill, calendar).Demand;
+        var dates = Availability.ExportDates(from, allDays);
+        var to = dates[^1];
         var install = calendar == "install" ? InstallAvailability.Build(allDays, allDemand, dates, Today(), region) : null;
         var data = CapacityExport.Workbook(
             Settings.Tz,

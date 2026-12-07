@@ -90,7 +90,13 @@ public class CapacityExportTests
                 )
         );
         Assert.Equal(["FULL*", "FULL"], [summary.Cell(4, 5).GetText(), summary.Cell(5, 5).GetText()]);
-        Assert.Equal(["$E2=\"FULL\"", "$E2=\"FULL*\""], summary.ConditionalFormats.Select(r => r.Values[1].Value.TrimStart('=')));
+        static int Argb(string html) => XLColor.FromHtml(html).Color.ToArgb();
+        Assert.Equal(
+            [("$E2=\"FULL\"", Argb(Xlsx.Bad.Fill), Argb(Xlsx.Bad.Font)), ("$E2=\"FULL*\"", Argb(Xlsx.Neutral.Fill), Argb(Xlsx.Neutral.Font))],
+            summary.ConditionalFormats.Select(r =>
+                (r.Values[1].Value.TrimStart('='), r.Style.Fill.BackgroundColor.Color.ToArgb(), r.Style.Font.FontColor.Color.ToArgb())
+            )
+        );
         Assert.Contains("Secondary", About(wb).Keys);
     }
 
@@ -401,6 +407,34 @@ public class CapacityExportTests
         }
         using var filtered = Open(await (await client.GetAsync("/api/v1/capacity.xlsx?region=North")).Content.ReadAsByteArrayAsync());
         Assert.DoesNotContain(filtered.Worksheet("Summary").RowsUsed().Skip(1), r => r.Cell(2).GetString() == "South");
+    }
+
+    // The Summary's dates come from every area's techs, so a filtered sheet keeps a Sunday only another area works.
+    [DbFact]
+    public async Task A_region_filter_keeps_a_sunday_that_only_another_area_works()
+    {
+        using var db = new TestDatabase();
+        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
+        var sunday = new DateOnly(2026, 10, 11);
+        Block Sunday(Block b) => b with { WorkDate = sunday, StartsAt = sunday.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = sunday.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
+        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
+        feed.Blocks.AddRange(
+            [
+                Sunday(B("shift_tc", "08:00", "12:00", "b", "South", "INS") with { SecondaryRegions = "North" }),
+                Sunday(B("shift_tc", "08:00", "12:00", "c", "South", "INS") with { SecondaryRegions = "North" }),
+                Sunday(B("shift_tc", "08:00", "12:00", "d", "South", "INS")),
+                Sunday(B("ticket_unassigned", "08:00", "10:00", "", "North", reference: "u1") with { Department = "TC" }),
+            ]
+        );
+        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
+        using var factory = new ApiFactory(db, Now);
+        var client = factory.CreateClient();
+        foreach (var url in new[] { "/api/v1/capacity.xlsx?calendar=tc&start=2026-10-09", "/api/v1/capacity.xlsx?calendar=tc&start=2026-10-09&region=North" })
+        {
+            using var wb = Open(await (await client.GetAsync(url)).Content.ReadAsByteArrayAsync());
+            var north = wb.Worksheet("Summary").RowsUsed().Skip(1).First(r => r.Cell(2).GetString() == "North" && r.Cell(1).GetDateTime() == sunday.ToDateTime(TimeOnly.MinValue));
+            Assert.Equal((2.0, 1.0), (north.Cell(4).GetDouble(), north.Cell(5).GetDouble()));
+        }
     }
 
     [DbTheory]
