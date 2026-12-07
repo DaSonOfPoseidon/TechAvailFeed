@@ -1,0 +1,300 @@
+using TechAvail.Core.Parsing;
+
+namespace TechAvail.Core.Tests;
+
+// Secondary-region lending: docs/business-rules.md#secondary-regions
+public partial class InstallAvailabilityTests
+{
+    static TechDay Lends(TechDay tech, params string[] secondary) => tech with { SecondaryRegions = secondary };
+
+    static InstallGrid Lending(IEnumerable<TechDay> techs, IEnumerable<Block>? demand = null, string? region = null, int days = 1, DateOnly? start = null) =>
+        InstallAvailability.Build(techs, demand ?? [], Dates(start ?? Friday, days), start ?? Friday, region: region);
+
+    static AvailabilityCell CellOf(InstallGrid grid, string area, int day = 0) => Row(grid, area).Days[day];
+
+    static IEnumerable<AvailabilityCell> AllCells(InstallGrid grid) => grid.Rows.SelectMany(r => r.Days.Append(r.Total));
+
+    // A Full area: its one tech has nothing free.
+    static TechDay FullArea(string region, int bookable = 4, string tech = "c1") => Windowed(Friday, region, tech, bookable);
+
+    // A home that is all free, so it can lend until its last window.
+    static TechDay SlowHome(string tech, string home, int windows, params string[] secondary) =>
+        Lends(Windowed(Friday, home, tech, windows, [.. new[] { 8, 10, 13, 15, 17 }.Take(windows)]), secondary);
+
+    [Fact]
+    public void Secondary_techs_fill_a_full_area_only_while_home_stays_open()
+    {
+        // Marshall is 5/10 free: it gives one window at a time, down to 3/8 (38%); a third would leave 2/7 (29%).
+        var grid = Lending([FullArea("Carrollton"), Lends(Windowed(Friday, "Marshall", "m1", 10, 8, 10, 13, 15, 17), "Carrollton")]);
+        var carrollton = CellOf(grid, "Carrollton");
+        Assert.Equal((2, 6, 2, InstallAvailability.Open), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed, carrollton.Status));
+        var marshall = CellOf(grid, "Marshall");
+        Assert.Equal((3, 8, 0, InstallAvailability.Open), (marshall.Free, marshall.Bookable, marshall.Borrowed, marshall.Status));
+        // Windows only move: 5 free before, 5 now.
+        Assert.Equal(5, grid.Rows.Sum(r => r.Days[0].Free));
+    }
+
+    [Fact]
+    public void A_full_area_takes_every_window_the_home_can_give_not_just_enough_for_thirty_percent()
+    {
+        // Carrollton would read 33% after 2 windows; Marshall (5/6) can give 4 before 0/1 would read Full.
+        var grid = Lending([FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")]);
+        Assert.Equal((4, 8, 4), (CellOf(grid, "Carrollton").Free, CellOf(grid, "Carrollton").Bookable, CellOf(grid, "Carrollton").Borrowed));
+        Assert.Equal((1, 1), (CellOf(grid, "Marshall").Free, CellOf(grid, "Marshall").Bookable));
+    }
+
+    [Fact]
+    public void A_limited_area_borrows_nothing_even_from_a_slow_home()
+    {
+        var grid = Lending([Windowed(Friday, "Carrollton", "c1", 10, 8), SlowHome("m1", "Marshall", 5, "Carrollton")]);
+        var carrollton = CellOf(grid, "Carrollton");
+        Assert.Equal((1, 10, 0, InstallAvailability.Limited, false), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed, carrollton.Status, carrollton.SecondaryCover));
+        Assert.Equal(5, CellOf(grid, "Marshall").Free);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_home_that_is_limited_or_exactly_at_the_floor_gives_nothing(int free)
+    {
+        // 3/10 is Open at exactly 30% but 2/9 would be 22%; 2/10 is Limited already.
+        var home = Lends(Windowed(Friday, "Marshall", "m1", 10, [.. new[] { 8, 10, 13 }.Take(free)]), "Carrollton");
+        var carrollton = CellOf(Lending([FullArea("Carrollton"), home]), "Carrollton");
+        Assert.Equal((0, 4, 0), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed));
+        // The percent is unchanged, but a tech who lists the area still has a window, so it isn't red.
+        Assert.Equal((0.0, InstallAvailability.Limited, true), (carrollton.Share, carrollton.Status, carrollton.SecondaryCover));
+    }
+
+    [Fact]
+    public void A_full_area_with_no_free_secondary_tech_stays_full()
+    {
+        // Marshall lists Carrollton but has nothing free; Albany has windows but doesn't list it.
+        var grid = Lending([FullArea("Carrollton"), Lends(Windowed(Friday, "Marshall", "m1", 4), "Carrollton"), Windowed(Friday, "Albany", "a1", 10, 8, 10, 13, 15)]);
+        var carrollton = CellOf(grid, "Carrollton");
+        Assert.Equal((InstallAvailability.Full, 0, false), (carrollton.Status, carrollton.Borrowed, carrollton.SecondaryCover));
+    }
+
+    [Fact]
+    public void A_full_area_that_borrows_one_free_window_shows_limited_not_full()
+    {
+        // 1/301 rounds to 0%, which alone would read Full.
+        var grid = Lending([Day(Friday, "Carrollton", 0, 300, "c1"), Lends(Windowed(Friday, "Marshall", "m1", 2, 8, 10), "Carrollton")]);
+        var carrollton = CellOf(grid, "Carrollton");
+        Assert.Equal((1, 301, 1, InstallAvailability.Limited, false), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed, carrollton.Status, carrollton.SecondaryCover));
+        Assert.Equal(0, InstallAvailability.Percent(carrollton.Free, carrollton.Bookable));
+    }
+
+    [Fact]
+    public void Lent_windows_the_backlog_used_leave_the_area_full()
+    {
+        // m1's one window goes to Carrollton, whose unassigned job takes it. m3 keeps the home slow and doesn't list it.
+        TechDay[] techs =
+        [
+            FullArea("Carrollton"),
+            Lends(Windowed(Friday, "Marshall", "m1", 1, 8), "Carrollton"),
+            Windowed(Friday, "Marshall", "m3", 3, 8, 10, 13),
+        ];
+        var carrollton = CellOf(Lending(techs, [Unassigned(Friday, "Carrollton", "08:00", "10:00")]), "Carrollton");
+        Assert.Equal((0, 5, 1, InstallAvailability.Full, false), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed, carrollton.Status, carrollton.SecondaryCover));
+    }
+
+    [Fact]
+    public void Lent_windows_the_backlog_used_still_read_limited_when_another_secondary_tech_has_a_window()
+    {
+        TechDay[] techs =
+        [
+            FullArea("Carrollton"),
+            Lends(Windowed(Friday, "Marshall", "m1", 1, 8), "Carrollton"),
+            Windowed(Friday, "Marshall", "m3", 3, 8, 10, 13),
+            Lends(Windowed(Friday, "Xenia", "x1", 10, 8), "Carrollton"),
+        ];
+        var carrollton = CellOf(Lending(techs, [Unassigned(Friday, "Carrollton", "08:00", "10:00")]), "Carrollton");
+        Assert.Equal((0, 5, 1, InstallAvailability.Limited, true), (carrollton.Free, carrollton.Bookable, carrollton.Borrowed, carrollton.Status, carrollton.SecondaryCover));
+    }
+
+    [Fact]
+    public void Unplaced_work_takes_a_lent_window_it_overlaps_and_stays_unplaced_when_it_overlaps_none()
+    {
+        // m1 lends its earliest window (8-10) and keeps 10-12.
+        TechDay[] techs = [FullArea("Carrollton"), Lends(Windowed(Friday, "Marshall", "m1", 2, 8, 10), "Carrollton")];
+        Assert.Equal(1, CellOf(Lending(techs, [Unassigned(Friday, "Carrollton", "13:00", "15:00")]), "Carrollton").Free);
+        var placed = CellOf(Lending(techs, [Unassigned(Friday, "Carrollton", "08:00", "10:00")]), "Carrollton");
+        Assert.Equal((0, 5, 1), (placed.Free, placed.Bookable, placed.Borrowed));
+    }
+
+    [Fact]
+    public void An_area_with_no_working_techs_borrows_windows()
+    {
+        var lender = SlowHome("m1", "Marshall", 5, "Carrollton");
+        var noTechs = CellOf(Lending([Off(Friday, "Carrollton"), lender]), "Carrollton");
+        Assert.Equal((4, 4, 4, InstallAvailability.Open, 1.0), (noTechs.Free, noTechs.Bookable, noTechs.Borrowed, noTechs.Status, noTechs.Share));
+
+        // Carrollton has a tech only on Saturday, so Friday is Closed: no one is scheduled.
+        var closed = Lending([Windowed(Saturday, "Carrollton", "c1", 4), lender], days: 2);
+        var friday = CellOf(closed, "Carrollton");
+        Assert.Equal((4, 4, 4, InstallAvailability.Open), (friday.Free, friday.Bookable, friday.Borrowed, friday.Status));
+        Assert.Equal(InstallAvailability.Full, CellOf(closed, "Carrollton", 1).Status);
+    }
+
+    [Fact]
+    public void Nothing_is_lent_on_a_sunday()
+    {
+        var grid = Lending([Windowed(Sunday, "Carrollton", "c1", 4), Lends(Windowed(Sunday, "Marshall", "m1", 4, 8, 10), "Carrollton")], start: Sunday);
+        Assert.All(AllCells(grid), c => Assert.Equal((InstallAvailability.Closed, 0, false), (c.Status, c.Borrowed, c.SecondaryCover)));
+    }
+
+    [Fact]
+    public void A_lender_serves_borrowers_in_name_order_and_never_gives_a_window_twice()
+    {
+        var grid = Lending([FullArea("Carrollton"), FullArea("Albany", 4, "a1"), SlowHome("m1", "Marshall", 5, "Carrollton", "Albany")]);
+        // Albany comes first and takes all 4 windows Marshall can give; Carrollton gets none and is only kept off red.
+        Assert.Equal((4, 4), (CellOf(grid, "Albany").Free, CellOf(grid, "Albany").Borrowed));
+        var carrollton = CellOf(grid, "Carrollton");
+        Assert.Equal((0, 0, InstallAvailability.Limited, true), (carrollton.Free, carrollton.Borrowed, carrollton.Status, carrollton.SecondaryCover));
+        Assert.Equal(5, grid.Rows.Sum(r => r.Days[0].Free));
+    }
+
+    [Fact]
+    public void A_tech_on_time_off_lends_nothing_and_covers_nothing()
+    {
+        var off = Lends(Off(Friday, "Marshall", "m1"), "Carrollton");
+        var carrollton = CellOf(Lending([FullArea("Carrollton"), off, Windowed(Friday, "Marshall", "m2", 5, 8, 10, 13, 15, 17)]), "Carrollton");
+        Assert.Equal((InstallAvailability.Full, 0, false), (carrollton.Status, carrollton.Borrowed, carrollton.SecondaryCover));
+    }
+
+    [Fact]
+    public void A_region_filter_shows_one_area_but_lending_still_uses_every_area()
+    {
+        // m1 can give one window before Marshall (2/4) drops under 30%. Albany is first in name order and takes it.
+        TechDay[] techs =
+        [
+            FullArea("Carrollton"),
+            FullArea("Albany", 4, "a1"),
+            Lends(Windowed(Friday, "Marshall", "m1", 2, 8, 10), "Carrollton", "Albany"),
+            Windowed(Friday, "Marshall", "m2", 2),
+        ];
+        var all = Lending(techs);
+        var filtered = Lending(techs, region: "Carrollton");
+        Assert.Equal(1, CellOf(all, "Albany").Borrowed);
+        Assert.Equal(0, CellOf(all, "Carrollton").Borrowed);
+        Assert.Equal(["Carrollton"], filtered.Rows.Select(r => r.Area));
+        Assert.Equal(CellOf(all, "Carrollton"), CellOf(filtered, "Carrollton"));
+    }
+
+    [Fact]
+    public void A_territory_filter_inside_a_group_counts_only_that_territory_but_still_borrows()
+    {
+        // Jefferson City's four free windows keep the area Open; the territory filter leaves them out, so it borrows.
+        TechDay[] techs =
+        [
+            FullArea("Columbia Core"),
+            Windowed(Friday, "Jefferson City Area", "j1", 4, 8, 10, 13, 15),
+            SlowHome("m1", "Marshall", 5, "Central MO"),
+        ];
+        var area = CellOf(Lending(techs, region: "Central MO"), "Central MO");
+        Assert.Equal((4, 8, 0), (area.Free, area.Bookable, area.Borrowed));
+        var territory = CellOf(Lending(techs, region: "Columbia Core"), "Central MO");
+        Assert.Equal((4, 8, 4), (territory.Free, territory.Bookable, territory.Borrowed));
+    }
+
+    [Fact]
+    public void A_secondary_region_with_no_cell_is_not_lent_to()
+    {
+        var grid = Lending([SlowHome("m1", "Marshall", 5, "Nowhere")]);
+        Assert.Equal(["Marshall"], grid.Rows.Select(r => r.Area));
+        Assert.Equal(5, CellOf(grid, "Marshall").Free);
+    }
+
+    [Fact]
+    public void A_lent_window_adds_its_start_to_the_windows_listed_for_the_area()
+    {
+        // Carrollton's own techs cover 8-12; m1 lends its only free window, 5-7.
+        TechDay[] techs =
+        [
+            FullArea("Carrollton") with { BookableWindowStarts = [new(2026, 10, 16, 8, 0, 0), new(2026, 10, 16, 10, 0, 0)] },
+            Lends(Windowed(Friday, "Marshall", "m1", 1, 17), "Carrollton"),
+            Windowed(Friday, "Marshall", "m3", 3, 8, 10, 13),
+        ];
+        Assert.Equal([8, 10, 17], Lending(techs, region: "Carrollton").WindowStarts);
+    }
+
+    [Fact]
+    public void A_secondary_region_inside_a_group_lends_to_the_whole_area()
+    {
+        var grid = Lending([FullArea("Jefferson City Area"), SlowHome("m1", "Marshall", 5, "Columbia Core")]);
+        var area = CellOf(grid, "Central MO");
+        Assert.Equal((4, 8, 4), (area.Free, area.Bookable, area.Borrowed));
+    }
+
+    [Fact]
+    public void A_secondary_region_in_the_techs_own_area_changes_nothing()
+    {
+        var grid = Lending([FullArea("Jefferson City Area"), Lends(Windowed(Friday, "Columbia Core", "m1", 5, 8, 10, 13, 15, 17), "Jefferson City Area")]);
+        var area = CellOf(grid, "Central MO");
+        Assert.Equal((5, 9, 0, InstallAvailability.Open, false), (area.Free, area.Bookable, area.Borrowed, area.Status, area.SecondaryCover));
+    }
+
+    [Fact]
+    public void With_no_secondary_regions_the_cells_are_the_plain_ones()
+    {
+        var grid = Lending(
+            [
+                Windowed(Friday, "Albany", "a1", 4),
+                Windowed(Friday, "Boonville", "b1", 10, 8),
+                Windowed(Friday, "Carrollton", "c1", 4, 8, 10, 13),
+                Off(Friday, "Dexter"),
+                Windowed(Saturday, "Everton", "e1", 4),
+            ],
+            [Unassigned(Friday, "Carrollton", "08:00", "10:00")],
+            days: 2
+        );
+        Assert.Equal(
+            [
+                (0, 4, (double?)0.0, "Full", "Closed"),
+                (1, 10, 0.1, "Limited", "Closed"),
+                (2, 4, 0.5, "Open", "Closed"),
+                (0, 0, null, "No Techs", "Closed"),
+                (0, 0, null, "Closed", "Full"),
+            ],
+            grid.Rows.Select(r => (r.Days[0].Free, r.Days[0].Bookable, r.Days[0].Share, r.Days[0].Status, r.Days[1].Status))
+        );
+        Assert.All(AllCells(grid), c => Assert.Equal((0, false), (c.Borrowed, c.SecondaryCover)));
+    }
+
+    [Fact]
+    public void The_total_follows_the_floor_and_the_cover()
+    {
+        // Friday borrows 1 window (Limited); Saturday is Full with no help; the week is 1/601, which rounds to 0%.
+        TechDay[] borrowed =
+        [
+            Day(Friday, "Carrollton", 0, 300, "c1"),
+            Day(Saturday, "Carrollton", 0, 300, "c1"),
+            Lends(Windowed(Friday, "Marshall", "m1", 2, 8, 10), "Carrollton"),
+        ];
+        var total = Row(Lending(borrowed, days: 2), "Carrollton").Total;
+        Assert.Equal((1, 601, 1, InstallAvailability.Limited, false), (total.Free, total.Bookable, total.Borrowed, total.Status, total.SecondaryCover));
+
+        // Friday is kept off red by a tech whose home is Limited; Saturday is Full: the week is 0/8.
+        TechDay[] covered = [Windowed(Friday, "Carrollton", "c1", 4), Windowed(Saturday, "Carrollton", "c1", 4), Lends(Windowed(Friday, "Marshall", "m1", 10, 8), "Carrollton")];
+        var week = Row(Lending(covered, days: 2), "Carrollton");
+        Assert.Equal((InstallAvailability.Limited, true), (week.Days[0].Status, week.Days[0].SecondaryCover));
+        Assert.Equal((InstallAvailability.Full, false), (week.Days[1].Status, week.Days[1].SecondaryCover));
+        Assert.Equal((0, 8, InstallAvailability.Limited, true), (week.Total.Free, week.Total.Bookable, week.Total.Status, week.Total.SecondaryCover));
+    }
+
+    [Fact]
+    public void Exceptions_use_the_final_statuses()
+    {
+        var grid = Lending([FullArea("Carrollton"), FullArea("Albany", 4, "a1"), Lends(Windowed(Friday, "Marshall", "m1", 10, 8), "Carrollton")]);
+        Assert.Contains("Albany - Full", grid.Exceptions);
+        Assert.DoesNotContain("Carrollton - Full", grid.Exceptions);
+    }
+
+    [Fact]
+    public void No_techs_is_not_changed_by_the_cover()
+    {
+        var limitedHome = Lends(Windowed(Friday, "Marshall", "m1", 10, 8), "Carrollton");
+        var noTechs = CellOf(Lending([Off(Friday, "Carrollton"), limitedHome]), "Carrollton");
+        Assert.Equal((InstallAvailability.NoTechs, 0, false), (noTechs.Status, noTechs.Borrowed, noTechs.SecondaryCover));
+    }
+}

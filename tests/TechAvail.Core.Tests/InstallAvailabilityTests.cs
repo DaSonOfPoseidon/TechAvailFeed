@@ -2,7 +2,7 @@ using TechAvail.Core.Parsing;
 
 namespace TechAvail.Core.Tests;
 
-public class InstallAvailabilityTests
+public partial class InstallAvailabilityTests
 {
     static readonly DateOnly Friday = new(2026, 10, 16);
     static readonly DateOnly Saturday = new(2026, 10, 17);

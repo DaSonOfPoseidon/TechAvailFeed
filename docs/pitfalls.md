@@ -36,3 +36,10 @@ Classes of bug that reviews have caught here. Check every change against them, a
 
 - **Date arithmetic past the last date.** `start=9999-12-31` makes `AddDays` throw, a 500 instead of a 422. Any date
   range built from a caller's `start` goes through `CheckSpan`, which allows for the loops' extra step (#44).
+
+- **Filtering the inputs a rule borrows across.** A region filter picks the cell shown, but lending (#72) takes windows
+  from other areas' techs. Hand `InstallAvailability.Build` the techs and work of every region and let it trim the
+  shown area, or a filtered export never lends while the unfiltered one does.
+
+- **Moving a window to a cell nobody shows.** Lending subtracts from the home cell, so the target must have a cell
+  (`SecondaryLending.Lend`'s `cells`); otherwise the window leaves its home and appears nowhere.
