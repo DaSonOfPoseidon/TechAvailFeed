@@ -196,6 +196,27 @@ public class FeedStoreTests
     }
 
     [DbFact]
+    public void Secondary_regions_round_trip_and_a_changed_value_closes_the_row()
+    {
+        using var db = new TestDatabase();
+        var store = new FeedStore(db.ConnectionString);
+        var first = Save(store, "<1>", Blocks(Job("a"), Job("b")));
+        using var connection = db.Open();
+        Save(store, "<2>", Blocks(Job("a"), Job("b")));
+        Assert.Equal([first, first], connection.Query<long>("SELECT first_snapshot_id FROM current_blocks"));
+
+        var third = Save(store, "<3>", Blocks(Job("a") with { SecondaryRegions = "North;South" }, Job("b")));
+        Assert.Equal([third], connection.Query<long>("SELECT first_snapshot_id FROM blocks WHERE secondary_regions IS NOT NULL"));
+        Assert.Equal(1, connection.QuerySingle<int>("SELECT count(*) FROM blocks WHERE closed_snapshot_id = @third", new { third }));
+        Assert.Equal("North;South", store.Latest()!.Blocks!.Single(b => b.RefId == "a").SecondaryRegions);
+        Assert.Null(store.Latest()!.Blocks!.Single(b => b.RefId == "b").SecondaryRegions);
+
+        var fourth = Save(store, "<4>", Blocks(Job("a") with { SecondaryRegions = "North" }, Job("b")));
+        Assert.Equal([fourth], connection.Query<long>("SELECT first_snapshot_id FROM blocks WHERE secondary_regions = 'North'"));
+        Assert.Equal(1, connection.QuerySingle<int>("SELECT count(*) FROM blocks WHERE closed_snapshot_id = @fourth", new { fourth }));
+    }
+
+    [DbFact]
     public void Incomplete_reason_is_stored_once_and_a_blank_one_leaves_old_rows_open()
     {
         using var db = new TestDatabase();

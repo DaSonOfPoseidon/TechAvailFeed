@@ -24,7 +24,8 @@ Optional columns (`OptionalBlockColumns`), read as blank when absent so older ex
 `department`, `task_type`, `modified_at`, `modified_by`, `enroute_at`, `inprogress_at`, `Pre-Reqs Status`,
 `address_issue`, `latitude`, `longitude`, `gps_precision`, `set_region` (the region set on the job or ticket itself in MBS,
 by name; `region` is its address's), `incomplete_reason` (the code for why a job wasn't completed; blank reads as
-null, like an absent column).
+null, like an absent column), `secondary_regions` (shift: the tech's secondary regions, by name, `;`-separated; blank
+on work rows).
 
 The feed never carries address text or customer names: only an `address_issue` flag and coordinates, which
 are rounded before being served (see the README's **Coordinates** section).

@@ -229,6 +229,15 @@ public class FeedParserTests
     }
 
     [Fact]
+    public void Secondary_regions_are_read_raw_and_null_when_absent()
+    {
+        var header = BlockHeader.Replace("SKILLS\n", "SKILLS,SECONDARY_REGIONS\n");
+        Assert.Equal("A ; B", Parse(header + Job("\"\",\"\",\" A ; B \"\n")).Blocks[0].SecondaryRegions);
+        Assert.Equal("", Parse(header + Job("\"\",\"\",\"\"\n")).Blocks[0].SecondaryRegions);
+        Assert.Null(Parse(BlockHeader + JobRow).Blocks[0].SecondaryRegions);
+    }
+
+    [Fact]
     public void Incomplete_reason_is_read_and_null_when_absent_or_blank()
     {
         var header = BlockHeader.Replace("SKILLS\n", "SKILLS,INCOMPLETE_REASON\n");

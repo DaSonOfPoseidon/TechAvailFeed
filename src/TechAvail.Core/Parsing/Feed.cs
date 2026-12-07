@@ -49,6 +49,10 @@ public sealed record Block
     // column or the value is blank: the column is part of a row's identity, and a "" would make every
     // row differ from the null ones stored before the column existed.
     public string? IncompleteReason { get; init; }
+
+    // A shift's tech's secondary regions, by name, ';'-separated ("" when none). null when the export has no
+    // SECONDARY_REGIONS column.
+    public string? SecondaryRegions { get; init; }
 }
 
 public sealed class ParsedFeed
