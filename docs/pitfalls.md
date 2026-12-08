@@ -49,3 +49,7 @@ Classes of bug that reviews have caught here. Check every change against them, a
 - **Letting the requested dates decide who takes part.** Deriving a rule's cells from the techs inside the asked range
   makes a day read differently alone (`/calendar/{day}`) than inside a longer range (`/calendar?days=30`), and
   differently from the sheet. Take the set from the whole snapshot (`LentWindows`' `regions`), not from the range (#72).
+
+- **Dropping a constraint by its default name.** A database that went through `0001_baseline`'s `blocks_legacy`
+  rename can carry the `blocks` kind check under an auto-numbered name, so `DROP CONSTRAINT blocks_kind_check` misses it
+  and the old list stays in force. Find the constraint in `pg_constraint` by what it checks (`0006_business_kinds`).
