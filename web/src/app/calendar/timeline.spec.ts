@@ -59,4 +59,17 @@ describe('timeline', () => {
     ]);
     expect(found[2].label).toBe('Job j1: A, 10:00–12:00');
   });
+
+  it('labels business work and gives it its own bar', () => {
+    const business = [
+      { ...tech.work[0], kind: 'job_business', ref_id: 'b1' },
+      { ...tech.work[0], kind: 'ticket_business', ref_id: 'b2' },
+    ];
+    const found = bars({ ...tech, work: business }, '2026-10-10', { from: 7 * 60, to: 17 * 60 });
+    const work = found.filter((b) => b.kind !== 'shift' && b.kind !== 'off');
+    expect(work.map((b) => [b.kind, b.label])).toEqual([
+      ['business', 'Business job b1: A, 10:00–12:00'],
+      ['business', 'Business ticket b2: A, 10:00–12:00'],
+    ]);
+  });
 });

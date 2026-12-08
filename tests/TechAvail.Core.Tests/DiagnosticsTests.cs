@@ -307,4 +307,17 @@ public class DiagnosticsTests
         Assert.Equal(("trainee", "1", "LEAD"), ((string)row["tech_id"]!, (string)row["ref_id"]!, (string)row["with"]!));
         Assert.Equal("info", found["ride_along"].Severity);
     }
+
+    [Theory]
+    [InlineData("job_business")]
+    [InlineData("ticket_business")]
+    public void Business_work_raises_no_diagnostic(string kind)
+    {
+        // Outside the shift, on a day with no shift, with no skills or region, a flagged address and in the past.
+        var business = B(kind, Tomorrow, "20:00", "21:00", reference: "b1", addressIssue: "no_gps");
+        var past = B(kind, Yesterday, "09:00", "10:00", reference: "b2", status: "A");
+        var overlap = B(kind, Today, "09:00", "11:00", reference: "b3");
+        foreach (var check in Diagnostics.Diagnose([B("shift"), B("job", start: "09:00", end: "10:00", reference: "j1", skills: "INS", region: "North"), business, past, overlap], Today))
+            Assert.DoesNotContain(check.Rows, r => ((string)r["ref_id"]!).StartsWith('b'));
+    }
 }

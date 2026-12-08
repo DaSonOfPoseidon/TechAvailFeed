@@ -108,19 +108,28 @@ public static class Availability
         ["tc"] = "shift_tc",
     };
 
-    // A trouble call blocks a dual tech's install time, but an install doesn't block trouble calls.
+    // Assigned FIELDBUS work only blocks its tech's time: every other reader picks work by kind and skips these.
+    public static readonly string[] BusinessKinds = ["job_business", "ticket_business"];
+
+    // A trouble call blocks a dual tech's install time, but an install doesn't block trouble calls;
+    // business work follows the same rule.
     static readonly IReadOnlyDictionary<string, string[]> BusyOn = new Dictionary<string, string[]>
     {
-        ["install"] = ["job", "ticket", "time_off"],
-        ["tc"] = ["ticket", "time_off"],
+        ["install"] = ["job", "ticket", "time_off", .. BusinessKinds],
+        ["tc"] = ["ticket", "time_off", "ticket_business"],
     };
+
+    static readonly string[] JobNotBusy = ["U", "X"];
+    static readonly string[] TicketNotBusy = ["C", "D", "H", "R"];
 
     // Unnecessary/Canceled tasks; Closed/Deleted/Hold/Cleared tickets. A held task stays busy while a
     // held ticket is free, a documented asymmetry.
     public static readonly IReadOnlyDictionary<string, string[]> NotBusy = new Dictionary<string, string[]>
     {
-        ["job"] = ["U", "X"],
-        ["ticket"] = ["C", "D", "H", "R"],
+        ["job"] = JobNotBusy,
+        ["ticket"] = TicketNotBusy,
+        ["job_business"] = JobNotBusy,
+        ["ticket_business"] = TicketNotBusy,
     };
 
     public static List<(DateTime Start, DateTime End)> Merge(IEnumerable<(DateTime Start, DateTime End)> intervals)

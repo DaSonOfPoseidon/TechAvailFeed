@@ -69,6 +69,8 @@ public static partial class FeedParser
         "ticket_moved",
         "job_unassigned",
         "ticket_unassigned",
+        "job_business",
+        "ticket_business",
     ];
 
     static readonly string[] DateFormats = ["yyyy-M-d", "M-d-yyyy", "M/d/yyyy"];

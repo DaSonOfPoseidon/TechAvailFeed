@@ -116,6 +116,16 @@ public class FeedParserTests
     public void Blocks_format_needs_all_its_columns() =>
         Assert.StartsWith("missing columns: tech_name", ParseError("GENERATED_AT,KIND,WORK_DATE,TECH_ID\n"));
 
+    [Theory]
+    [InlineData("job_business")]
+    [InlineData("ticket_business")]
+    public void Business_work_kinds_parse(string kind)
+    {
+        var block = Parse(BlockHeader + JobRow.Replace("\"job\"", $"\"{kind}\"")).Blocks[0];
+        Assert.Equal(kind, block.Kind);
+        Assert.Equal("123456", block.RefId);
+    }
+
     [Fact]
     public void Unknown_block_kind_is_rejected() =>
         Assert.Contains("unknown kind", ParseError(BlockHeader + ShiftRow.Replace("\"shift\"", "\"meeting\"")));

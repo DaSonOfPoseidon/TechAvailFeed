@@ -5,7 +5,7 @@ import { hhmm, minutes } from '../shared/time';
 export interface Bar {
   left: number;
   width: number;
-  kind: 'shift' | 'off' | 'job' | 'ticket' | 'free';
+  kind: 'shift' | 'off' | 'job' | 'ticket' | 'business' | 'free';
   label: string;
 }
 
@@ -57,8 +57,14 @@ function bar(
   };
 }
 
+function isBusiness(w: WorkRow): boolean {
+  return w.kind.endsWith('_business');
+}
+
 function workLabel(w: WorkRow): string {
-  return `${w.kind === 'ticket' ? 'Ticket' : 'Job'} ${w.ref_id}: ${w.status}, ${hhmm(w.starts_at)}–${hhmm(w.ends_at)}`;
+  const noun = w.kind.startsWith('ticket') ? 'ticket' : 'job';
+  const name = isBusiness(w) ? `Business ${noun}` : noun === 'ticket' ? 'Ticket' : 'Job';
+  return `${name} ${w.ref_id}: ${w.status}, ${hhmm(w.starts_at)}–${hhmm(w.ends_at)}`;
 }
 
 // Back to front.
@@ -83,7 +89,7 @@ export function bars(tech: TechDetail, date: string, window: Window): Bar[] {
         date,
         w.starts_at,
         w.ends_at,
-        w.kind === 'ticket' ? 'ticket' : 'job',
+        isBusiness(w) ? 'business' : w.kind === 'ticket' ? 'ticket' : 'job',
         workLabel(w),
       ),
     ),

@@ -64,6 +64,16 @@ public class FeedStoreReadTests
     }
 
     [DbFact]
+    public void Business_work_stores_and_reads_back()
+    {
+        using var db = new TestDatabase();
+        var store = new FeedStore(db.ConnectionString);
+        var id = Save(store, "<1>", Blocks(Six, B("shift", ""), B("job_business", "b1"), B("ticket_business", "b2")));
+        Assert.Equal(["job_business", "shift", "ticket_business"], store.Latest()!.Blocks!.Select(b => b.Kind).Order(StringComparer.Ordinal));
+        Assert.Equal(["b1", "b2"], store.WorkBlocks(id).Select(b => b.RefId).Order(StringComparer.Ordinal));
+    }
+
+    [DbFact]
     public void Shift_regions_prefer_the_install_shift()
     {
         using var db = new TestDatabase();

@@ -10,6 +10,12 @@ reasoning that spans more than one member. Keep the two in step.
 - **Calendars.** A schedule comes as `shift` on the install calendar and `shift_tc` on the TC (trouble call)
   calendar; a dual tech's comes as both. A trouble call blocks a dual tech's install time, but an install
   doesn't block trouble calls.
+- **Business work.** Assigned FIELDBUS work arrives as `job_business` and `ticket_business`. It blocks its
+  tech's time like the base kind (an install-calendar block; a business ticket also blocks the TC calendar,
+  a business job doesn't), with the base kind's not-busy statuses, and shows in the day view and `Booked`
+  hours, so the capacity KPIs' booked and free hours and utilization include it. It is in no job or ticket
+  count, outcome, diagnostic, map point, arrival, jeopardy row, filter option or unassigned demand: those pick
+  work by kind and skip it.
 - **Tech days.** `TechDays` lists every tech and date in the range with a shift on the calendar, or time off.
   The range defaults to the shift dates. A day off counts on every calendar the tech has shifts on; a tech
   with no shifts at all stays on install (as before TC shifts were sent). A tech whose only shifts have no

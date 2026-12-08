@@ -515,6 +515,25 @@ public class ApiTests
         Assert.False(unmapped.AsObject().ContainsKey("lat"));
     }
 
+    static readonly Block[] WithBusiness =
+    [
+        B("shift", "08:00", "17:00", "a", "North", "INS"),
+        Located(B("job_business", "08:00", "10:00", "a", "Elsewhere", reference: "b1"), 40.123456, -100.654321),
+        Located(B("ticket_business", "13:00", "14:00", "a", "Elsewhere", reference: "b2"), 40.2, -100.6),
+    ];
+
+    [DbFact]
+    public async Task Business_work_blocks_a_techs_time_and_shows_on_no_other_view()
+    {
+        using var api = new Api(WithBusiness);
+        var tech = Assert.Single((await api.Get("/api/v1/calendar/2026-10-06"))["techs"]!.AsArray())!;
+        Assert.Equal(["job_business", "ticket_business"], Strings(tech["work"], "kind"));
+        Assert.Equal((0, 0, 3.0), (tech["jobs"]!.GetValue<int>(), tech["tickets"]!.GetValue<int>(), tech["booked_h"]!.GetValue<double>()));
+        Assert.Empty((await api.Get("/api/v1/map"))["points"]!.AsArray());
+        Assert.Empty((await api.Get("/api/v1/map"))["unmapped"]!.AsArray());
+        Assert.Equal(["North"], (await api.Get("/api/v1/filters"))["regions"]!.AsArray().Select(n => n!.GetValue<string>()));
+    }
+
     [DbFact]
     public async Task Map_lists_a_point_with_half_its_coordinates_as_unmapped()
     {

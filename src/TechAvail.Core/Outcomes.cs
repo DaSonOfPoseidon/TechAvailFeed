@@ -131,7 +131,7 @@ public static class Outcomes
         foreach (var block in blocks)
         {
             var kind = BaseKind(block.Kind);
-            if (Kinds.Contains(kind) && block.RefId.Length > 0)
+            if (Kinds.Contains(kind) && !Availability.BusinessKinds.Contains(block.Kind) && block.RefId.Length > 0)
                 found.TryAdd((kind, block.RefId), block);
         }
         return found;

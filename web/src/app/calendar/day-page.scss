@@ -107,7 +107,8 @@
   }
 
   &.job,
-  &.ticket {
+  &.ticket,
+  &.business {
     top: 6px;
     bottom: 6px;
     // The 2px surface gap between neighbouring bars.
@@ -120,6 +121,10 @@
 
   &.ticket {
     background: var(--ta-series-2);
+  }
+
+  &.business {
+    background: var(--ta-muted);
   }
 }
 
