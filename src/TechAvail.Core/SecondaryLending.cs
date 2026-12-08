@@ -1,13 +1,12 @@
 namespace TechAvail.Core;
 
-// Windows lent, given, placed and covered per cell (a key from the caller's key function, and a day).
+// Windows lent, given and placed per cell (a key from the caller's key function, and a day).
 // Lent: the starts of the windows the key's cell received. Given: windows its techs gave away. Placed: unplaced work
-// put on the lent windows. Covered: some tech from another key that lists this one still has a window free.
+// put on the lent windows.
 public sealed record Lending(
     IReadOnlyDictionary<(string Key, DateOnly Date), List<DateTime>> Lent,
     IReadOnlyDictionary<(string Key, DateOnly Date), int> Given,
-    IReadOnlyDictionary<(string Key, DateOnly Date), int> Placed,
-    IReadOnlySet<(string Key, DateOnly Date)> Covered
+    IReadOnlyDictionary<(string Key, DateOnly Date), int> Placed
 );
 
 // Rules: docs/business-rules.md#secondary-regions
@@ -29,7 +28,6 @@ public static class SecondaryLending
         Dictionary<(string Key, DateOnly Date), List<DateTime>> lent = [];
         Dictionary<(string Key, DateOnly Date), int> given = [];
         Dictionary<(string Key, DateOnly Date), int> placed = [];
-        HashSet<(string Key, DateOnly Date)> covered = [];
         var candidates = techs
             .Where(t => Availability.BookingWindows(t.Tech.WorkDate).Any())
             .Select(t =>
@@ -95,9 +93,7 @@ public static class SecondaryLending
                         placed[cell] = placed.GetValueOrDefault(cell) + hits;
                 }
             }
-            foreach (var candidate in day.Where(c => c.Windows.Open.Count > 0))
-                covered.UnionWith(candidate.Wants.Select(k => (k, date)));
         }
-        return new Lending(lent, given, placed, covered);
+        return new Lending(lent, given, placed);
     }
 }
