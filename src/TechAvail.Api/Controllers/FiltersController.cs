@@ -22,7 +22,7 @@ public sealed class FiltersController(IFeedReads store, ApiSettings settings, Ti
         var skills = new HashSet<string>();
         var regions = new HashSet<string>();
         // Install shifts first, so a tech with both lists their install region.
-        foreach (var b in blocks.OrderBy(b => b.Kind != "shift"))
+        foreach (var b in blocks.Where(b => !Availability.BusinessKinds.Contains(b.Kind)).OrderBy(b => b.Kind != "shift"))
         {
             if (Availability.Calendars.Values.Contains(b.Kind))
             {

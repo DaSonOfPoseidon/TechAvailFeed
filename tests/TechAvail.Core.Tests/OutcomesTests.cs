@@ -348,4 +348,16 @@ public class OutcomesTests
             outcome.Items.ToDictionary(i => i.RefId, i => (i.Region, i.TaskType))
         );
     }
+
+    [Theory]
+    [InlineData("job_business")]
+    [InlineData("ticket_business")]
+    public void Business_work_is_never_planned_or_found(string kind)
+    {
+        var business = Work("9", kind: kind);
+        Assert.Empty(Outcomes.PlannedItems([business], Day));
+        // A business row sharing a job's ref id must not stand in for that job at a checkpoint.
+        var outcome = Outcomes.DayOutcome(Day, Snap(1, "2026-10-06 06:00"), [Work("9", kind: Outcomes.BaseKind(kind))], Checkpoints(("d0", [Work("9", "X", kind: kind)])));
+        Assert.Equal("missing", Assert.Single(outcome.Items).Outcomes["d0"]);
+    }
 }

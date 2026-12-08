@@ -457,4 +457,55 @@ public class AvailabilityTests
     [Fact]
     public void Started_windows_dont_count() =>
         Assert.Equal((2, 0), WindowCounts(Tuesday, "INS", [], now: At(Tuesday, "12:40")));
+
+    [Fact]
+    public void Business_work_blocks_the_install_window_but_counts_as_no_job()
+    {
+        Block[] blocks = [B("shift", Tuesday, "08:00", "17:00"), B("job_business", Tuesday, "08:00", "10:00")];
+        var day = Assert.Single(Availability.TechDays(blocks, Early));
+        Assert.Equal(["10:00", "13:00"], day.Free.Select(s => s.OpenFrom.ToString("HH:mm")));
+        Assert.DoesNotContain(At(Tuesday, "08:00"), day.FreeWindowStarts);
+        Assert.Equal((0, 0, 2.0), (day.Jobs, day.Tickets, day.BookedHours));
+        Assert.Equal(["job_business"], day.Work.Select(b => b.Kind));
+        Assert.Equal(0, day.HourOpenings);
+    }
+
+    [Fact]
+    public void A_business_ticket_blocks_trouble_call_time_but_a_business_job_does_not()
+    {
+        Block[] blocks =
+        [
+            B("shift_tc", Tuesday, "08:00", "17:00"),
+            B("job_business", Tuesday, "08:00", "10:00"),
+            B("ticket_business", Tuesday, "13:00", "15:00"),
+        ];
+        var tc = Assert.Single(Availability.TechDays(blocks, Early, calendar: "tc"));
+        Assert.Equal((2.0, 0, 0), (tc.BookedHours, tc.Jobs, tc.Tickets));
+        Assert.Equal([("08:00", "12:00"), ("15:00", "17:00")], Windows(Availability.FreeSlots(blocks, Early, calendar: "tc")));
+    }
+
+    [Theory]
+    [InlineData("job_business", "U")]
+    [InlineData("job_business", "X")]
+    [InlineData("ticket_business", "C")]
+    [InlineData("ticket_business", "D")]
+    [InlineData("ticket_business", "H")]
+    [InlineData("ticket_business", "R")]
+    public void Closed_or_canceled_business_work_blocks_nothing(string kind, string status)
+    {
+        Block[] blocks = [B("shift", Tuesday, "08:00", "17:00"), B(kind, Tuesday, "08:00", "10:00", status: status)];
+        Assert.Equal([("08:00", "12:00"), ("13:00", "17:00")], Windows(Availability.FreeSlots(blocks, Early)));
+        Assert.False(Availability.IsBusy(blocks[1]));
+    }
+
+    [Fact]
+    public void Business_work_takes_a_window_and_leaves_no_one_hour_opening() =>
+        Assert.Equal((4, 0), WindowCounts(Tuesday, "INS,VOI", [B("job_business", Tuesday, "08:00", "09:00") with { Skills = "VOI" }]));
+
+    [Fact]
+    public void Business_work_is_not_demand()
+    {
+        Block[] blocks = [B("job_business", Tuesday, "08:00", "10:00") with { Region = "North" }];
+        Assert.Empty(Availability.Unassigned(blocks, Tuesday));
+    }
 }
