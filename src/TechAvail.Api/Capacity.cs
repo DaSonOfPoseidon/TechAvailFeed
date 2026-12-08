@@ -213,10 +213,23 @@ public static class CapacityRollup
             Total(block.WorkDate).AddDemand(block);
             Region(block.WorkDate, Key(block.Region)).AddDemand(block);
         }
-        // A cell with no techs or work that day can still be lent windows, and they would show nowhere without a row.
-        foreach (var (key, date) in secondary?.Lent.Keys.ToList() ?? [])
-            if (date >= start && date <= end)
-                Region(date, key);
+        // Lending keys are current names, while an ungrouped row keeps the name the feed gave it. A cell with no techs or
+        // work that day can still be lent windows, and they would show nowhere without a row.
+        string Current(string name) => grouped ? name : InstallAvailability.CurrentName(name);
+        Dictionary<(string Name, DateOnly Date), int> OnRows(Dictionary<(string Key, DateOnly Date), int>? counts)
+        {
+            Dictionary<(string Name, DateOnly Date), int> byRow = [];
+            foreach (var ((key, date), count) in counts ?? [])
+            {
+                if (date < start || date > end)
+                    continue;
+                var name = regions.GetValueOrDefault(date)?.Keys.Where(n => Current(n) == key).Order(StringComparer.Ordinal).FirstOrDefault() ?? key;
+                Region(date, name);
+                byRow[(name, date)] = count;
+            }
+            return byRow;
+        }
+        var (lent, given) = (OnRows(secondary?.Lent), OnRows(secondary?.Given));
         var result = new List<CalendarEntry>();
         for (var current = start; current <= end; current = current.AddDays(1))
         {
@@ -225,7 +238,7 @@ public static class CapacityRollup
                 new CalendarEntry(
                     current,
                     Total(current).Finish(),
-                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, secondary?.Lent.GetValueOrDefault((name, current)) ?? 0, secondary?.Given.GetValueOrDefault((name, current)) ?? 0))]
+                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, lent.GetValueOrDefault((name, current)), given.GetValueOrDefault((name, current))))]
                 )
             );
         }

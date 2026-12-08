@@ -327,6 +327,23 @@ public class ApiTests
         Assert.Equal(0, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=Columbia Core&skill=RECO"), "Columbia Core"));
     }
 
+    // The row keeps the name the feed gave the territory, but a lender names it by its current name.
+    [DbFact]
+    public async Task A_territory_under_its_old_name_borrows_on_its_own_row()
+    {
+        Block[] renamed =
+        [
+            B("shift", "08:00", "17:00", "a", "Lamar-Webb City", "INS"),
+            B("job", "08:00", "12:00", "a", reference: "j1"),
+            B("job", "13:00", "17:00", "a", reference: "j2"),
+            B("shift", "08:00", "17:00", "b", "St Louis West", "INS") with { SecondaryRegions = "Lamar-Webb City" },
+        ];
+        using var api = new Api(renamed);
+        var body = await api.Get("/api/v1/calendar/2026-10-06");
+        Assert.Equal(["Lamar-Webb City", "St Louis West"], Strings(body["by_region"], "region"));
+        Assert.Equal(3, SecondarySlots(body, "Lamar-Webb City"));
+    }
+
     [DbFact]
     public async Task The_tc_calendar_borrows_nothing()
     {

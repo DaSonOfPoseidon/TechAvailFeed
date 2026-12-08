@@ -353,4 +353,22 @@ public partial class InstallAvailabilityTests
         var friday = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, techs.Select(t => t.Region)).Lent;
         Assert.Equal(Lent(techs, days: 2)[("Albany", Friday)], friday[("Albany", Friday)]);
     }
+
+    // Availability.SecondaryRegionsOf names a lender's region by its current name, so an old-named borrower must match it.
+    [Fact]
+    public void A_territory_the_feed_still_calls_by_its_old_name_borrows_ungrouped()
+    {
+        TechDay[] techs = [FullArea("Lamar-Webb City"), SlowHome("m1", "Marshall", 5, "Nevada-Lamar")];
+        Assert.Equal(4, Lent(techs, grouped: false)[("Nevada-Lamar", Friday)]);
+        Assert.Equal(4, Lent(techs, grouped: false, region: "Lamar-Webb City")[("Nevada-Lamar", Friday)]);
+    }
+
+    // A region with no shifts in the feed is no borrower, whichever region the request filters on.
+    [Fact]
+    public void A_region_filter_does_not_make_a_region_a_borrower()
+    {
+        TechDay[] techs = [SlowHome("m1", "Marshall", 5, "Albany")];
+        Assert.Empty(Lent(techs));
+        Assert.Empty(Lent(techs, region: "Albany"));
+    }
 }

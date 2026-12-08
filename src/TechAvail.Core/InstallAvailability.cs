@@ -174,7 +174,7 @@ public static class InstallAvailability
         return cells.Any(c => c.SecondaryCover) ? total with { Status = Limited, SecondaryCover = true } : total;
     }
 
-    // A cell is a key from keyOf and a day: AreaFor on the sheet; on the calendar, that or the feed's own territory name.
+    // A cell is a key from keyOf and a day: AreaFor on the sheet; on the calendar, that or the territory's CurrentName.
     sealed record Pass(Dictionary<(string Key, DateOnly Date), List<TechDay>> ByCell, Func<string, DateOnly, AvailabilityCell> Primary, Lending Lending);
 
     static Pass Settle(
@@ -197,8 +197,9 @@ public static class InstallAvailability
         var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted, keyOf);
         AvailabilityCell Primary(string key, DateOnly date) =>
             DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)));
-        // Every cell with a row can borrow; with a region filter the others stay unseen but still take their windows.
-        var cells = byCell.Keys.Select(k => k.Key).Concat(region is null ? [] : [keyOf(region)]).Concat((regions ?? []).Select(keyOf)).ToHashSet();
+        // Every cell with a row can borrow, whether or not a filter shows it. Given regions, the filter adds no borrower:
+        // otherwise a region with no shifts would borrow only when asked for.
+        var cells = byCell.Keys.Select(k => k.Key).Concat(regions is null ? (region is null ? [] : [keyOf(region)]) : regions.Select(keyOf)).ToHashSet();
         return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
     }
 
@@ -217,7 +218,7 @@ public static class InstallAvailability
         string? region = null
     )
     {
-        Func<string, string> keyOf = grouped ? AreaFor : territory => territory;
+        Func<string, string> keyOf = grouped ? AreaFor : CurrentName;
         var lending = Settle(techDays, demand, [.. dates], region, keyOf, regions).Lending;
         bool Shown((string Key, DateOnly Date) cell) => region is null || InRegion(cell.Key, region) || cell.Key == keyOf(region);
         return new CalendarLending(
