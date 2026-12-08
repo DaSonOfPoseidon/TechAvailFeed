@@ -361,6 +361,19 @@ public partial class InstallAvailabilityTests
         Assert.Equal(4, Lent(techs, grouped: false, region: "Lamar-Webb City")[("Nevada-Lamar", Friday)]);
     }
 
+    // One territory sent under both names, as when a snapshot spans the rename: either name as the filter selects both
+    // names' techs, so the shared cell reads the same as unfiltered and borrows nothing it would not borrow there.
+    [Fact]
+    public void A_filter_on_either_name_of_a_renamed_territory_keeps_both_names_techs()
+    {
+        TechDay[] techs = [FullArea("Lamar-Webb City"), SlowHome("n1", "Nevada-Lamar", 5), SlowHome("m1", "Marshall", 5, "Nevada-Lamar")];
+        var unfiltered = Lent(techs, grouped: false);
+        Assert.Empty(unfiltered);
+        Assert.Equal(unfiltered, Lent(techs, grouped: false, region: "Lamar-Webb City"));
+        Assert.Equal(unfiltered, Lent(techs, grouped: false, region: "Nevada-Lamar"));
+        Assert.Equal(CellOf(Lending(techs), "Nevada-Lamar"), CellOf(Lending(techs, region: "Lamar-Webb City"), "Nevada-Lamar"));
+    }
+
     // A region with no shifts in the feed is no borrower, whichever region the request filters on.
     [Fact]
     public void A_region_filter_does_not_make_a_region_a_borrower()

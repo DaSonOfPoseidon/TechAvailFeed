@@ -112,7 +112,7 @@ public class KpisTests
     }
 
     [Fact]
-    public void Grouped_outcomes_combine_a_renamed_territory_and_mbs_rows_keep_both_names()
+    public void Outcomes_combine_a_renamed_territory_with_its_current_name_grouped_or_not()
     {
         var day = new DayOutcome(
             Day,
@@ -127,7 +127,7 @@ public class KpisTests
             [.. result["by_region"]!.AsArray().Select(r => ((string)r!["region"]!, (int)r["job"]!["planned"]!))];
 
         var perTerritory = JsonSerializer.SerializeToNode(Api.Kpis.OutcomeKpis([(day, false)]), Json)!;
-        Assert.Equal([("Lamar-Webb City", 1), ("Nevada-Lamar", 1)], ByRegion(perTerritory));
+        Assert.Equal([("Nevada-Lamar", 2)], ByRegion(perTerritory));
 
         var grouped = JsonSerializer.SerializeToNode(Api.Kpis.OutcomeKpis([(day, false)], grouped: true), Json)!;
         Assert.Equal([("Nevada-Lamar", 2)], ByRegion(grouped));
@@ -135,6 +135,10 @@ public class KpisTests
 
         var filtered = JsonSerializer.SerializeToNode(Api.Kpis.OutcomeKpis([(day, false)], "Nevada-Lamar", grouped: true), Json)!;
         Assert.Equal(2, (int)filtered["totals"]!["job"]!["planned"]!);
+
+        var oldName = JsonSerializer.SerializeToNode(Api.Kpis.OutcomeKpis([(day, false)], "Lamar-Webb City"), Json)!;
+        Assert.Equal(2, (int)oldName["totals"]!["job"]!["planned"]!);
+        Assert.Equal([("Nevada-Lamar", 2)], ByRegion(oldName));
     }
 
     [Fact]

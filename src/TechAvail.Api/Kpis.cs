@@ -125,7 +125,7 @@ public static class Kpis
             Kinds(pooled),
             [
                 .. pooled
-                    .GroupBy(i => grouped ? InstallAvailability.AreaFor(i.Region) : i.Region)
+                    .GroupBy(i => grouped ? InstallAvailability.AreaFor(i.Region) : InstallAvailability.CurrentName(i.Region))
                     .OrderBy(g => g.Key, StringComparer.Ordinal)
                     .Select(g =>
                     {
