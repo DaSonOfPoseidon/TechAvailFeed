@@ -21,7 +21,9 @@ Classes of bug that reviews have caught here. Check every change against them, a
 - **Dropping a renamed region from a mapping.** Reports serve past snapshots too, so an old region name still
   arrives after MBS renames it. Add the old name to `InstallAvailability.Renamed`, or older reports fall into
   Unmapped (#39) and split one territory into two grouped rows (#65). `StatusUpdate.Regions` and
-  `InstallAvailability.Areas` list only current names, since the exports print them (#40).
+  `InstallAvailability.Areas` list only current names, since the exports print them (#40). Keys for ungrouped rows and
+  region filters go through `CurrentName` too (`InRegion` compares current names), or one territory shows under two
+  names and an old-name filter drops the current-named techs (#87, #88).
 
 - **Counting a repeated feed row twice.** The feed can send the same row more than once. Anything that counts
   work (jobs, tickets, unassigned demand) dedupes by `(Kind, RefId, StartsAt, EndsAt)` first, as
