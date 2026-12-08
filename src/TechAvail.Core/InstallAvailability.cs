@@ -206,13 +206,8 @@ public static class InstallAvailability
     // Given: windows its own techs gave away, which the row stops counting as free.
     public sealed record CalendarLending(Dictionary<(string Key, DateOnly Date), int> Lent, Dictionary<(string Key, DateOnly Date), int> Given);
 
-    // The cells are the calendar's rows, areas when grouped, else territories as the feed names them. Pass every
-    // region's techs and work (after any skill filter): region picks which cells come back, and inside a group trims
-    // that area's techs as on the sheet, but it never drops another area's lenders. regions are every region the feed
-    // has shifts in, so a day reads the same alone as in a longer range. The sheet lets only areas with techs on its
-    // own dates borrow, so the two differ for an area with shifts only on other dates, or none left after the skill
-    // filter: it has no sheet row, so only the calendar lends to it, and the windows it takes change its lenders' homes
-    // and the counts of any area borrowing after it.
+    // Pass every region's techs and work (after any skill filter), and regions as every region the feed has shifts in.
+    // region picks which cells come back; where the calendar and the sheet differ: docs/business-rules.md, "The calendar".
     public static CalendarLending LentWindows(
         IEnumerable<TechDay> techDays,
         IEnumerable<Block> demand,
