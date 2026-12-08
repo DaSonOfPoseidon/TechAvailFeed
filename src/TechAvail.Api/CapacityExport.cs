@@ -33,8 +33,7 @@ public static class CapacityExport
 
     public static string AvailabilityNote(InstallGrid grid) =>
         $"Availability: the share of an area's 2-hour booking windows {(grid.WindowStarts.Count > 0 ? $"({InstallAvailability.WindowList(grid.WindowStarts)}) " : "")}"
-        + "that its working techs still have free to book minus unassigned jobs and tickets. A window a secondary tech "
-        + "lends to an area whose own techs are all booked or out counts there, not at its home.";
+        + "that its working techs still have free to book minus unassigned work.";
 
     internal static readonly (string Name, object? Text)[] Definitions =
     [
