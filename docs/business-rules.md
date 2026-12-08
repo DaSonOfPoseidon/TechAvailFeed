@@ -73,8 +73,10 @@ replay of 296 historic cross-region jobs (2026-12-07).
   not borrow, and nothing is lent on a Sunday. Borrowers are served in area-name order.
 - **Lenders** are tech-days from another area that list the borrower and have free windows left after the placement,
   most spare windows first, then tech id. A lender gives one window at a time (its earliest), and only while its home
-  cell is Open and stays Open (Percent, so 30% exactly gives nothing). The window moves: +1 bookable and free in the
-  borrower, -1 of each at home. An area takes every window its lenders can give, not just enough to reach 30%.
+  cell is Open and stays Open after the window goes, by the percent it shows. So a small home at exactly 30% gives
+  nothing (3/10 would read 22%), but a large one can (45/150 gives 44/149, which still shows 30%). The window moves:
+  +1 bookable and free in the borrower, -1 of each at home. An area takes every window its lenders can give, not just
+  enough to reach 30%.
 - A borrower's unplaced unassigned work is placed on the lent windows first, by the same overlap rule, and uses them.
   They stay bookable but are no longer free.
 - The cell records `Borrowed`. Its status follows its percent after lending, like any other cell's: a borrowing cell

@@ -65,6 +65,23 @@ public partial class InstallAvailabilityTests
     }
 
     [Fact]
+    public void A_home_lends_while_its_rounded_percent_stays_open_so_a_large_one_at_30_percent_can_give()
+    {
+        // 45/150 is 30%; after one window, 44/149 still rounds to 30%. 3/10 would drop to 2/9 (22%), so it gives nothing.
+        var large = Day(Friday, "Marshall", 45, 150, "m1") with
+        {
+            FreeWindowStarts = [.. Enumerable.Range(0, 45).Select(i => Friday.ToDateTime(TimeOnly.MinValue).AddMinutes(i))],
+        };
+        var grid = Lending([FullArea("Carrollton"), Lends(large, "Carrollton")]);
+        Assert.Equal(1, CellOf(grid, "Carrollton").Borrowed);
+        var marshall = CellOf(grid, "Marshall");
+        Assert.Equal((44, 149, InstallAvailability.Open), (marshall.Free, marshall.Bookable, marshall.Status));
+
+        var small = CellOf(Lending([FullArea("Carrollton"), Lends(Windowed(Friday, "Marshall", "m1", 10, 8, 10, 13), "Carrollton")]), "Carrollton");
+        Assert.Equal((0, InstallAvailability.Full), (small.Borrowed, small.Status));
+    }
+
+    [Fact]
     public void A_full_area_with_no_free_secondary_tech_stays_full()
     {
         // Marshall lists Carrollton but has nothing free; Albany has windows but doesn't list it.

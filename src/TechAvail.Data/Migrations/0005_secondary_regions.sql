@@ -1,4 +1,4 @@
--- A shift's tech's secondary regions, by name, ';'-separated. NULL in rows from exports without the column.
+-- A shift's tech's secondary regions, by name, ';'-separated. NULL when the export lacks the column or sends it blank.
 ALTER TABLE blocks ADD COLUMN IF NOT EXISTS secondary_regions TEXT;
 
 -- SELECT * views keep the columns they were created with.
