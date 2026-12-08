@@ -193,12 +193,12 @@ public class CapacityExportTests
         }
 
         Assert.Equal(
-            "Availability: the share of an area's 2-hour booking windows (8-10, 10-12, 1-3 and 3-5) that its working techs still have free to book minus unassigned jobs and tickets.",
+            "Availability: the share of an area's 2-hour booking windows (8-10, 10-12, 1-3 and 3-5) that its working techs still have free to book minus unassigned jobs and tickets. A window a secondary tech lends to a full area counts there, not at its home.",
             Note("17:00")
         );
         Assert.Contains("(8-10, 10-12, 1-3, 3-5 and 5-7)", Note("19:00"));
         Assert.Equal(
-            "Availability: the share of an area's 2-hour booking windows that its working techs still have free to book minus unassigned jobs and tickets.",
+            "Availability: the share of an area's 2-hour booking windows that its working techs still have free to book minus unassigned jobs and tickets. A window a secondary tech lends to a full area counts there, not at its home.",
             CapacityExport.AvailabilityNote(InstallAvailability.Build([], [], [day], day))
         );
     }

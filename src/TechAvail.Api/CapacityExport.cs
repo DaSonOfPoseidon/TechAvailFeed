@@ -33,7 +33,8 @@ public static class CapacityExport
 
     public static string AvailabilityNote(InstallGrid grid) =>
         $"Availability: the share of an area's 2-hour booking windows {(grid.WindowStarts.Count > 0 ? $"({InstallAvailability.WindowList(grid.WindowStarts)}) " : "")}"
-        + "that its working techs still have free to book minus unassigned jobs and tickets.";
+        + "that its working techs still have free to book minus unassigned jobs and tickets. A window a secondary tech "
+        + "lends to a full area counts there, not at its home.";
 
     internal static readonly (string Name, object? Text)[] Definitions =
     [
@@ -63,7 +64,11 @@ public static class CapacityExport
                 + "from other areas that list it as a secondary region (+), as long as the lender's own row keeps a tech "
                 + "free after the loan; a lending row shows the loss (-). It is already in Techs Available."
         ),
-        ("MDU Available", "A tech with the MDU skill has a free hour starting in the window (No when FULL)."),
+        (
+            "MDU Available",
+            "A tech with the MDU skill has a free hour starting in the window (No when FULL). A tech lent to another "
+                + "area takes its MDU opening there."
+        ),
         .. InstallAvailability.Areas.Select(a => ($"  {a.Area}", (object?)string.Join(", ", a.Territories))),
         ("  Other territories", "Rows of their own, listed when they have install techs in the sheet's days."),
     ];
