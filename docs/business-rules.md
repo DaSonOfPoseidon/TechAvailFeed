@@ -46,7 +46,8 @@ reasoning that spans more than one member. Keep the two in step.
   region-filtered export shows only that region's area, even when it has no techs.
 - The API serves the same grouping. `regions=grouped` on `/calendar`, `/calendar/{day}`, `/kpis/capacity` and
   `/kpis/outcomes` keys `by_region` on the area (`AreaFor`), summing the underlying hours and counts and
-  recomputing rates from the sums; without it, rows are per territory, under the name the feed sent. A territory's
+  recomputing rates from the sums; without it, rows are per territory, under the name the feed sent (the capacity rows, `/calendar`, `/calendar/{day}` and
+  `/kpis/capacity`, use its current name). A territory's
   old name (`InstallAvailability.Renamed`) rolls up under its current one, so a filter on the current name also
   selects the old name's rows. A `region` filter takes a territory or an
   area name (`InRegion`): a territory in a group selects only itself, an area selects all of its territories, and an
@@ -88,6 +89,19 @@ replay of 296 historic cross-region jobs (2026-12-07).
   that territory's techs and work, as it always has, so its cell can borrow where the whole area wouldn't. A lent
   window's start also joins the note's window list.
 - The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
+- **The calendar** (install only) serves a row's borrowed windows as `secondary_slots` (`InstallAvailability.LentWindows`,
+  the same pass as the sheet's `Borrowed`), so a grouped row matches the sheet's cell for that area and date. Its
+  cells are the rows: areas when grouped, else territories. A lending row's `free_slots` drops by the windows it gives
+  (the sheet's `Given`) and the borrower shows them as `secondary_slots`, so a window appears once; the day's totals
+  still count each at its home. A cell with no techs or work that day gets a row for the windows it borrows, and any
+  region a shift names can borrow whatever the request filters on, so a day reads the same alone as inside a longer range
+  (rows use a territory's current name, so an old feed name borrows on the current one). The sheet lets only areas
+  with techs on its own dates borrow, so the two differ for a borrowing area with shifts only on other dates, or none
+  left after the skill filter: it has no sheet row, only the calendar lends to it, and the windows it takes change its
+  lenders' homes and the counts of any area that borrows after it. The calendar is install only: the TC calendar shows
+  no `secondary_slots` (the TC Summary rows do lend). A region filter picks the rows shown
+  (inside a group a territory filter also trims that area's techs, as on the sheet), a skill filter narrows the lenders
+  too, and the covered (red-floor) flag has no calendar marker.
 
 ## Window summary (Q778)
 

@@ -44,6 +44,8 @@ export interface Capacity {
 
 export interface RegionCapacity extends Capacity {
   region: string;
+  // Windows borrowed from techs whose secondary region this is; not part of free_slots.
+  secondary_slots: number;
 }
 
 export interface CalendarEntry {

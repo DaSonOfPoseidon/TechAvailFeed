@@ -37,11 +37,15 @@ describe('calendar rows', () => {
         date: '2026-10-10',
         totals: cap(10, 0.4),
         by_region: [
-          { ...cap(4, 0.5), region: 'South' },
-          { ...cap(6, 0.2), region: '' },
+          { ...cap(4, 0.5), region: 'South', secondary_slots: 0 },
+          { ...cap(6, 0.2), region: '', secondary_slots: 0 },
         ],
       },
-      { date: '2026-10-11', totals: cap(2, 0.9), by_region: [{ ...cap(2, 0.9), region: 'South' }] },
+      {
+        date: '2026-10-11',
+        totals: cap(2, 0.9),
+        by_region: [{ ...cap(2, 0.9), region: 'South', secondary_slots: 0 }],
+      },
     ],
   };
 
@@ -89,7 +93,7 @@ describe('calendar page', () => {
         {
           date: '2026-10-10',
           totals: cap(10, 0.4),
-          by_region: [{ ...cap(10, 0.4), region: 'Central MO' }],
+          by_region: [{ ...cap(10, 0.4), region: 'Central MO', secondary_slots: 0 }],
         },
       ],
     } satisfies CalendarRange);
@@ -100,5 +104,74 @@ describe('calendar page', () => {
     expect(cell?.getAttribute('href')).toBe(
       '/calendar/2026-10-10?regions=grouped&region=Central%20MO',
     );
+  });
+});
+
+describe('secondary slots', () => {
+  async function render(url: string) {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: Blank }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    await TestBed.inject(Router).navigateByUrl(url);
+    const page = TestBed.createComponent(CalendarPage);
+    TestBed.tick();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url === '/api/v1/calendar')
+      .flush({
+        snapshot: null,
+        start: '2026-10-10',
+        end: '2026-10-10',
+        days: [
+          {
+            date: '2026-10-10',
+            totals: cap(0, null),
+            by_region: [
+              { ...cap(0, 1), region: 'Central MO', secondary_slots: 3 },
+              { ...cap(6, 0.2), region: 'South', secondary_slots: 0 },
+              // No techs of its own that day: only the borrowed windows.
+              { ...cap(0, null), available_h: 0, region: 'West', secondary_slots: 2 },
+            ],
+          },
+        ],
+      } satisfies CalendarRange);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    TestBed.tick();
+    return page;
+  }
+
+  const marks = (el: HTMLElement) =>
+    [...el.querySelectorAll('td .secondary')].map((e) => e.textContent?.trim());
+
+  it('shows +N beside the free windows only in the jobs unit', async () => {
+    const jobs = (await render('/calendar?unit=jobs')).nativeElement as HTMLElement;
+    // The empty West cell keeps its dash, with the borrowed windows beside it.
+    expect(marks(jobs)).toEqual(['+3', '+2']);
+    expect(jobs.querySelector('.legend .secondary')?.parentElement?.textContent).toContain(
+      'secondary region',
+    );
+  });
+
+  it('shows no marker in the hours unit', async () => {
+    const page = await render('/calendar');
+    const hours = page.nativeElement as HTMLElement;
+    expect(marks(hours)).toEqual([]);
+    expect(hours.querySelector('.legend .secondary')).toBeNull();
+  });
+
+  it('names the borrowed slots in the tooltip in either unit, since free_slots no longer holds them', async () => {
+    for (const url of ['/calendar', '/calendar?unit=jobs']) {
+      TestBed.resetTestingModule();
+      const page = await render(url);
+      const tooltip = (
+        page.componentInstance as unknown as {
+          tooltip(region: string, date: string, cell: object): string;
+        }
+      ).tooltip('Central MO', '2026-10-10', { ...cap(0, 1), secondary_slots: 3 });
+      expect(tooltip).toContain('3 more 2-hour slots lent by techs whose secondary region');
+    }
   });
 });

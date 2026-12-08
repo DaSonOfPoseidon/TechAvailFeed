@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using TechAvail.Core;
 using TechAvail.Core.Parsing;
 using TechAvail.Data;
 using TechAvail.Data.Tests;
@@ -281,6 +282,116 @@ public class ApiTests
         Assert.NotEqual(HttpStatusCode.InternalServerError, await api.Status("/api/v1/arrivals.xlsx?date=9999-12-31"));
         Assert.NotEqual(HttpStatusCode.InternalServerError, await api.Status("/api/v1/jeopardy.xlsx?date=9999-12-31"));
         Assert.Equal(HttpStatusCode.OK, await api.Status("/api/v1/calendar?start=9999-12-30&days=1"));
+    }
+
+    // Central MO's one tech is booked solid and STL Area's is all free and lists Columbia Core, so it lends 3 of its 4 windows.
+    static readonly Block[] Lending =
+    [
+        B("shift", "08:00", "17:00", "a", "Columbia Core", "INS, RECO"),
+        B("job", "08:00", "12:00", "a", reference: "j1"),
+        B("job", "13:00", "17:00", "a", reference: "j2"),
+        B("shift", "08:00", "17:00", "b", "St Louis West", "INS") with { SecondaryRegions = "Columbia Core" },
+    ];
+
+    static int SecondarySlots(JsonNode body, string region) =>
+        body["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == region)!["secondary_slots"]!.GetValue<int>();
+
+    [DbFact]
+    public async Task Calendar_rows_show_the_windows_they_borrow_from_secondary_techs()
+    {
+        using var api = new Api(Lending);
+        var grouped = await api.Get("/api/v1/calendar/2026-10-06?regions=grouped");
+        Assert.Equal((3, 0), (SecondarySlots(grouped, "Central MO"), SecondarySlots(grouped, "STL Area")));
+        // A window shows once: STL Area gave 3 of its 4 away, and Central MO shows them as +3. The day's total is unchanged.
+        Assert.Equal(1, grouped["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "STL Area")!["free_slots"]!.GetValue<int>());
+        Assert.Equal(0, grouped["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "Central MO")!["free_slots"]!.GetValue<int>());
+        Assert.Equal(4, grouped["totals"]!["free_slots"]!.GetValue<int>());
+        var week = await api.Get("/api/v1/calendar?days=2&regions=grouped");
+        Assert.Equal(3, SecondarySlots(week["days"]![0]!, "Central MO"));
+        // Ungrouped, the territories are the cells: Columbia Core borrows from St Louis West all the same.
+        Assert.Equal(3, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06"), "Columbia Core"));
+    }
+
+    // The filter picks the rows shown, but the techs that lend come from every region.
+    [DbFact]
+    public async Task A_calendar_filter_still_borrows_from_other_regions()
+    {
+        using var api = new Api(Lending);
+        var area = await api.Get("/api/v1/calendar/2026-10-06?regions=grouped&region=Central MO");
+        Assert.Equal(3, SecondarySlots(area, "Central MO"));
+        Assert.Equal(["Central MO"], Strings(area["by_region"], "region"));
+        Assert.Equal(3, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=Columbia Core"), "Columbia Core"));
+        Assert.Equal(0, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=St Louis West"), "St Louis West"));
+        // A skill the lender lacks takes it out of the pool; one it has leaves it in.
+        Assert.Equal(3, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=Columbia Core&skill=INS"), "Columbia Core"));
+        Assert.Equal(0, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=Columbia Core&skill=RECO"), "Columbia Core"));
+    }
+
+    // A lender names the territory by its current name, so the row does too.
+    [DbFact]
+    public async Task A_territory_under_its_old_name_borrows_on_its_current_row()
+    {
+        Block[] renamed =
+        [
+            B("shift", "08:00", "17:00", "a", "Lamar-Webb City", "INS"),
+            B("job", "08:00", "12:00", "a", reference: "j1"),
+            B("job", "13:00", "17:00", "a", reference: "j2"),
+            B("shift", "08:00", "17:00", "b", "St Louis West", "INS") with { SecondaryRegions = "Lamar-Webb City" },
+        ];
+        using var api = new Api(renamed);
+        var body = await api.Get("/api/v1/calendar/2026-10-06");
+        Assert.Equal(["Nevada-Lamar", "St Louis West"], Strings(body["by_region"], "region"));
+        Assert.Equal(3, SecondarySlots(body, "Nevada-Lamar"));
+    }
+
+    [DbFact]
+    public async Task The_tc_calendar_borrows_nothing()
+    {
+        // The same shape on trouble-call shifts: a booked solid, and d free and listing a's region.
+        Block[] tc =
+        [
+            B("shift_tc", "08:00", "17:00", "c", "Columbia Core", "INS"),
+            B("ticket", "08:00", "12:00", "c", reference: "t1"),
+            B("ticket", "13:00", "17:00", "c", reference: "t2"),
+            B("shift_tc", "08:00", "17:00", "d", "St Louis West", "INS") with { SecondaryRegions = "Columbia Core" },
+        ];
+        using var api = new Api([.. Lending, .. tc]);
+        var install = await api.Get("/api/v1/calendar/2026-10-06");
+        Assert.Equal(3, SecondarySlots(install, "Columbia Core"));
+        var calendar = await api.Get("/api/v1/calendar/2026-10-06?calendar=tc");
+        Assert.Equal(["Columbia Core", "St Louis West"], Strings(calendar["by_region"], "region"));
+        Assert.All(calendar["by_region"]!.AsArray(), r => Assert.Equal(0, r!["secondary_slots"]!.GetValue<int>()));
+    }
+
+    // Hermitage's only tech works Thursday, so Tuesday is an empty cell: a day alone and a range both lend to it.
+    [DbFact]
+    public async Task A_day_reads_the_same_alone_as_inside_a_longer_range()
+    {
+        var thursday = Day.AddDays(2);
+        var hermitage = B("shift", "08:00", "17:00", "h", "Hermitage", "INS") with
+        {
+            WorkDate = thursday,
+            StartsAt = thursday.ToDateTime(new TimeOnly(8, 0)),
+            EndsAt = thursday.ToDateTime(new TimeOnly(17, 0)),
+        };
+        using var api = new Api([hermitage, B("shift", "08:00", "17:00", "e", "St Louis West", "INS") with { SecondaryRegions = "Hermitage" }]);
+        var alone = await api.Get("/api/v1/calendar/2026-10-06");
+        var range = (await api.Get("/api/v1/calendar?days=3"))["days"]![0]!;
+        Assert.Equal(3, SecondarySlots(alone, "Hermitage"));
+        Assert.Equal(3, SecondarySlots(range, "Hermitage"));
+        Assert.Equal(0, alone["by_region"]!.AsArray().Single(r => r!["region"]!.GetValue<string>() == "Hermitage")!["techs_on"]!.GetValue<int>());
+    }
+
+    // The calendar's borrowed windows are the VP sheet's for the same date and area.
+    [DbFact]
+    public async Task Calendar_borrowed_windows_match_the_install_sheet()
+    {
+        using var api = new Api(Lending);
+        var calendar = await api.Get("/api/v1/calendar/2026-10-06?regions=grouped");
+        var days = Availability.TechDays(Lending, new DateTime(2026, 10, 6, 7, 0, 0), Day, Day);
+        var grid = InstallAvailability.Build(days, CapacityRollup.UnassignedWork(Lending, Day, Day), [Day], Day);
+        Assert.All(grid.Rows, row => Assert.Equal(row.Days[0].Borrowed, SecondarySlots(calendar, row.Area)));
+        Assert.Equal(3, grid.Rows.Single(r => r.Area == "Central MO").Days[0].Borrowed);
     }
 
     [DbFact]

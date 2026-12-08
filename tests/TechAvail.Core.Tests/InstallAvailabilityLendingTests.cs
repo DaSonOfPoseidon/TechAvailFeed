@@ -297,4 +297,78 @@ public partial class InstallAvailabilityTests
         var noTechs = CellOf(Lending([Off(Friday, "Carrollton"), limitedHome]), "Carrollton");
         Assert.Equal((InstallAvailability.NoTechs, 0, false), (noTechs.Status, noTechs.Borrowed, noTechs.SecondaryCover));
     }
+
+    static Dictionary<(string Key, DateOnly Date), int> Lent(TechDay[] techs, int days = 1, bool grouped = true, string? region = null) =>
+        InstallAvailability.LentWindows(techs, [], Dates(Friday, days), grouped, techs.Select(t => t.Region), region).Lent;
+
+    // The calendar's count of borrowed windows is the sheet's Borrowed for the same area and date.
+    [Fact]
+    public void The_calendar_lends_the_windows_the_sheet_borrows()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton"), FullArea("Albany", 4, "a1")];
+        var grid = Lending(techs);
+        var lent = Lent(techs);
+        Assert.Equal(grid.Rows.Where(r => r.Days[0].Borrowed > 0).Select(r => (r.Area, r.Days[0].Borrowed)), lent.Select(l => (l.Key.Key, l.Value)));
+        Assert.Equal(4, lent[("Carrollton", Friday)]);
+        // Marshall gave those 4 windows away, which is what its sheet cell lost.
+        Assert.Equal(4, InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), true, techs.Select(t => t.Region)).Given[("Marshall", Friday)]);
+    }
+
+    [Fact]
+    public void A_region_filter_picks_the_cell_but_not_the_lenders()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")];
+        Assert.Equal(4, Lent(techs, region: "Carrollton")[("Carrollton", Friday)]);
+        // Marshall lends but borrows nothing, so its own filter shows no lent windows.
+        Assert.Empty(Lent(techs, region: "Marshall"));
+    }
+
+    [Fact]
+    public void Ungrouped_territories_in_one_area_lend_to_each_other_and_grouped_ones_do_not()
+    {
+        TechDay[] techs = [FullArea("Columbia Core"), SlowHome("m1", "Jefferson City Area", 5, "Columbia Core")];
+        Assert.Equal(4, Lent(techs, grouped: false)[("Columbia Core", Friday)]);
+        Assert.Empty(Lent(techs, grouped: true));
+        // An area filter keeps every territory's own cell.
+        Assert.Equal(4, Lent(techs, grouped: false, region: "Central MO")[("Columbia Core", Friday)]);
+    }
+
+    [Fact]
+    public void A_cell_with_no_techs_that_day_still_borrows()
+    {
+        // Albany has a tech on Friday only; on Saturday its cell is Closed, so Marshall's Saturday windows go there.
+        TechDay[] techs =
+        [
+            Windowed(Friday, "Albany", "a1", 4, 8),
+            Lends(Windowed(Saturday, "Marshall", "m1", 4, 8, 10, 13, 15), "Albany"),
+        ];
+        Assert.True(Lent(techs, days: 2).ContainsKey(("Albany", Saturday)));
+    }
+
+    // Albany works Saturday only, but a Friday-only range lends to it all the same, as the longer range does.
+    [Fact]
+    public void Which_cells_can_borrow_does_not_depend_on_the_dates_asked_for()
+    {
+        TechDay[] techs = [Windowed(Saturday, "Albany", "a1", 4, 8), Lends(Windowed(Friday, "Marshall", "m1", 4, 8, 10, 13, 15), "Albany")];
+        var friday = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), grouped: true, techs.Select(t => t.Region)).Lent;
+        Assert.Equal(Lent(techs, days: 2)[("Albany", Friday)], friday[("Albany", Friday)]);
+    }
+
+    // Availability.SecondaryRegionsOf names a lender's region by its current name, so an old-named borrower must match it.
+    [Fact]
+    public void A_territory_the_feed_still_calls_by_its_old_name_borrows_ungrouped()
+    {
+        TechDay[] techs = [FullArea("Lamar-Webb City"), SlowHome("m1", "Marshall", 5, "Nevada-Lamar")];
+        Assert.Equal(4, Lent(techs, grouped: false)[("Nevada-Lamar", Friday)]);
+        Assert.Equal(4, Lent(techs, grouped: false, region: "Lamar-Webb City")[("Nevada-Lamar", Friday)]);
+    }
+
+    // A region with no shifts in the feed is no borrower, whichever region the request filters on.
+    [Fact]
+    public void A_region_filter_does_not_make_a_region_a_borrower()
+    {
+        TechDay[] techs = [SlowHome("m1", "Marshall", 5, "Albany")];
+        Assert.Empty(Lent(techs));
+        Assert.Empty(Lent(techs, region: "Albany"));
+    }
 }

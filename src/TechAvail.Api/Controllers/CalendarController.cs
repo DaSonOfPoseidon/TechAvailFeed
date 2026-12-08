@@ -89,13 +89,32 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         string? region,
         string? skill,
         string calendar,
-        bool grouped = false
+        bool grouped = false,
+        bool secondary = false
     )
     {
         var found = Availability.TechDays(blocks, LocalNow(), start, end, calendar);
         var days = CapacityRollup.FilterDays(found, region, skill);
         var demand = CapacityRollup.UnassignedWork(blocks, start, end, region, skill, calendar);
-        return (days, demand, CapacityRollup.Entries(days, demand, start, end, grouped));
+        // Secondary regions are the install calendar's policy (docs/business-rules.md#secondary-regions). The lenders are
+        // every region's techs, so a region filter picks the rows shown, and a territory filter inside a group trims
+        // that area as on the sheet. Any region a shift names can borrow, whatever dates the range covers.
+        InstallAvailability.CalendarLending? lent = null;
+        if (secondary && calendar == "install")
+        {
+            var (allDays, allDemand) = region is null
+                ? (days, demand)
+                : (CapacityRollup.FilterDays(found, null, skill), CapacityRollup.UnassignedWork(blocks, start, end, null, skill, calendar));
+            var regions = blocks.Where(b => b.Kind == "shift" && b.Region.Length > 0).Select(b => b.Region).Distinct();
+            lent = InstallAvailability.LentWindows(allDays, allDemand, Dates(start, end), grouped, regions, region);
+        }
+        return (days, demand, CapacityRollup.Entries(days, demand, start, end, grouped, lent));
+    }
+
+    static IEnumerable<DateOnly> Dates(DateOnly start, DateOnly end)
+    {
+        for (var date = start; date <= end; date = date.AddDays(1))
+            yield return date;
     }
 
     [HttpGet("calendar")]
@@ -106,7 +125,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         var grouped = Grouped(regions);
         var (blocks, snapshot) = Latest();
         var (from, to) = Window(start, days);
-        var (_, _, entries) = CapacityFor(blocks, from, to, region, skill, calendar, grouped);
+        var (_, _, entries) = CapacityFor(blocks, from, to, region, skill, calendar, grouped, secondary: true);
         return new RangeResponse(Info(snapshot), new Filters(region, skill, calendar), from, to, entries);
     }
 
@@ -117,7 +136,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         var grouped = Grouped(regions);
         CheckSpan(day, 1);
         var (blocks, snapshot) = Latest();
-        var (days, demand, entries) = CapacityFor(blocks, day, day, region, skill, calendar, grouped);
+        var (days, demand, entries) = CapacityFor(blocks, day, day, region, skill, calendar, grouped, secondary: true);
         var entry = entries.Single();
         return new DayResponse(
             Info(snapshot),

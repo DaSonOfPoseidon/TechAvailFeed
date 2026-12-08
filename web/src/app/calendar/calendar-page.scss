@@ -149,6 +149,13 @@
   opacity: 0.8;
 }
 
+// Set apart by size and italics only: the cell's own ink keeps that step's contrast.
+.secondary {
+  margin-left: 4px;
+  font-size: 0.75em;
+  font-style: italic;
+}
+
 .badge {
   position: absolute;
   top: 2px;

@@ -86,10 +86,12 @@ public class Capacity
         return row;
     }
 
-    public RegionCapacity ForRegion(string region)
+    // given: windows this row's techs lent to other rows, no longer free here.
+    public RegionCapacity ForRegion(string region, int secondarySlots = 0, int given = 0)
     {
-        var row = new RegionCapacity { Region = region };
+        var row = new RegionCapacity { Region = region, SecondarySlots = secondarySlots };
         CopyTo(row);
+        row.FreeSlots -= given;
         return row;
     }
 }
@@ -98,6 +100,10 @@ public sealed class RegionCapacity : Capacity
 {
     [JsonPropertyOrder(-1)]
     public string Region { get; init; } = "";
+
+    // Windows this row borrows from techs whose secondary region it is. They are not in free_slots, which drops by what
+    // a row lends, so a window shows once; the day's totals still count each at its home.
+    public int SecondarySlots { get; init; }
 }
 
 public sealed class DatedCapacity : Capacity
@@ -176,16 +182,17 @@ public static class CapacityRollup
     }
 
     // Pass days and demand already filtered. Grouped rolls the per-region rows up to InstallAvailability's areas,
-    // summing the underlying counts and hours.
+    // summing the underlying counts and hours. secondary is InstallAvailability.LentWindows, keyed like the rows.
     public static List<CalendarEntry> Entries(
         IEnumerable<TechDay> days,
         IEnumerable<Block> demand,
         DateOnly start,
         DateOnly end,
-        bool grouped = false
+        bool grouped = false,
+        InstallAvailability.CalendarLending? secondary = null
     )
     {
-        string Key(string region) => grouped ? InstallAvailability.AreaFor(region) : region;
+        string Key(string region) => grouped ? InstallAvailability.AreaFor(region) : InstallAvailability.CurrentName(region);
         var totals = new Dictionary<DateOnly, Capacity>();
         var regions = new Dictionary<DateOnly, Dictionary<string, Capacity>>();
         Capacity Total(DateOnly date) => totals.TryGetValue(date, out var c) ? c : totals[date] = new Capacity();
@@ -206,6 +213,10 @@ public static class CapacityRollup
             Total(block.WorkDate).AddDemand(block);
             Region(block.WorkDate, Key(block.Region)).AddDemand(block);
         }
+        // A cell with no techs or work that day can still be lent windows, and they would show nowhere without a row.
+        foreach (var (key, date) in secondary?.Lent.Keys.ToList() ?? [])
+            if (date >= start && date <= end)
+                Region(date, key);
         var result = new List<CalendarEntry>();
         for (var current = start; current <= end; current = current.AddDays(1))
         {
@@ -214,7 +225,7 @@ public static class CapacityRollup
                 new CalendarEntry(
                     current,
                     Total(current).Finish(),
-                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name))]
+                    [.. byRegion.Keys.Order(StringComparer.Ordinal).Select(name => byRegion[name].Finish().ForRegion(name, secondary?.Lent.GetValueOrDefault((name, current)) ?? 0, secondary?.Given.GetValueOrDefault((name, current)) ?? 0))]
                 )
             );
         }

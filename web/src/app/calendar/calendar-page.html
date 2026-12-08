@@ -68,6 +68,15 @@
                         } @else {
                           <span class="free">{{ cell.free_h | number: '1.0-0' }}</span>
                         }
+                        @if (state.unit() === 'jobs' && cell.secondary_slots) {
+                          <span
+                            class="secondary"
+                            [attr.aria-label]="
+                              cell.secondary_slots + ' windows from secondary techs'
+                            "
+                            >+{{ cell.secondary_slots }}</span
+                          >
+                        }
                         @if (cell.unassigned_jobs + cell.unassigned_tickets > 0) {
                           <span
                             class="badge"
@@ -99,6 +108,12 @@
         >
         @for (s of steps; track s.label; let i = $index) {
           <span class="key"><i [attr.data-step]="i + 1"></i>{{ s.label }}</span>
+        }
+        @if (state.unit() === 'jobs') {
+          <span class="key"
+            ><span class="secondary">+2</span>slots borrowed from techs whose secondary region this
+            is</span
+          >
         }
         <span class="key"><span class="badge">2</span>unassigned work</span>
       </div>
