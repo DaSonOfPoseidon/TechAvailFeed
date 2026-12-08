@@ -327,9 +327,9 @@ public class ApiTests
         Assert.Equal(0, SecondarySlots(await api.Get("/api/v1/calendar/2026-10-06?region=Columbia Core&skill=RECO"), "Columbia Core"));
     }
 
-    // The row keeps the name the feed gave the territory, but a lender names it by its current name.
+    // A lender names the territory by its current name, so the row does too.
     [DbFact]
-    public async Task A_territory_under_its_old_name_borrows_on_its_own_row()
+    public async Task A_territory_under_its_old_name_borrows_on_its_current_row()
     {
         Block[] renamed =
         [
@@ -340,8 +340,8 @@ public class ApiTests
         ];
         using var api = new Api(renamed);
         var body = await api.Get("/api/v1/calendar/2026-10-06");
-        Assert.Equal(["Lamar-Webb City", "St Louis West"], Strings(body["by_region"], "region"));
-        Assert.Equal(3, SecondarySlots(body, "Lamar-Webb City"));
+        Assert.Equal(["Nevada-Lamar", "St Louis West"], Strings(body["by_region"], "region"));
+        Assert.Equal(3, SecondarySlots(body, "Nevada-Lamar"));
     }
 
     [DbFact]

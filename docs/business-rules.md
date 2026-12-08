@@ -94,7 +94,7 @@ replay of 296 historic cross-region jobs (2026-12-07).
   (the sheet's `Given`) and the borrower shows them as `secondary_slots`, so a window appears once; the day's totals
   still count each at its home. A cell with no techs or work that day gets a row for the windows it borrows, and any
   region a shift names can borrow whatever the request filters on, so a day reads the same alone as inside a longer range
-  (an old territory name borrows on its own row). The sheet lets only areas
+  (rows use a territory's current name, so an old feed name borrows on the current one). The sheet lets only areas
   with techs on its own dates borrow, so the two differ for a borrowing area with shifts only on other dates, or none
   left after the skill filter: it has no sheet row, only the calendar lends to it, and the windows it takes change its
   lenders' homes and the counts of any area that borrows after it. The calendar is install only: the TC calendar shows
