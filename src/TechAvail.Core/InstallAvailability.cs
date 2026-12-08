@@ -172,17 +172,17 @@ public static class InstallAvailability
         // A territory filter inside a group shows only that territory's techs and work; other cells stay whole, since
         // their techs can lend to the shown one.
         bool Kept(string territory) => region is null || keyOf(territory) != keyOf(region) || InRegion(territory, region);
-        var byCell = techDays
-            .Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate))
+        var shifts = techDays.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate)).ToList();
+        var byCell = shifts
             .Where(d => Kept(d.Region))
             .GroupBy(d => (Key: keyOf(d.Region), d.WorkDate))
             .ToDictionary(g => g.Key, g => g.ToList());
         var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted, keyOf);
         AvailabilityCell Primary(string key, DateOnly date) =>
             DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)));
-        // Every cell with a row can borrow, whether or not a filter shows it. Given regions, the filter adds no borrower:
-        // otherwise a region with no shifts would borrow only when asked for.
-        var cells = byCell.Keys.Select(k => k.Key).Concat(regions is null ? (region is null ? [] : [keyOf(region)]) : regions.Select(keyOf)).ToHashSet();
+        // Every cell with a row can borrow, whether or not a filter shows it, so the cells come from the untrimmed shifts
+        // and a filter adds no borrower: otherwise an area with no shifts would borrow only when asked for.
+        var cells = shifts.Select(d => keyOf(d.Region)).Concat(regions?.Select(keyOf) ?? []).ToHashSet();
         return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
     }
 

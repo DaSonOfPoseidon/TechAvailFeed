@@ -183,6 +183,18 @@ public partial class InstallAvailabilityTests
     }
 
     [Fact]
+    public void A_region_filter_for_an_area_without_techs_borrows_nothing_as_the_sheet_has_no_row_for_it()
+    {
+        TechDay[] techs = [SlowHome("m1", "Marshall", 5, "Carrollton")];
+        var all = Lending(techs);
+        Assert.Equal(["Marshall"], all.Rows.Select(r => r.Area));
+        var marshall = CellOf(all, "Marshall");
+        Assert.Equal((5, 5, 0), (marshall.Free, marshall.Bookable, marshall.Borrowed));
+        var carrollton = CellOf(Lending(techs, region: "Carrollton"), "Carrollton");
+        Assert.Equal((InstallAvailability.Closed, 0, 0), (carrollton.Status, carrollton.Free, carrollton.Borrowed));
+    }
+
+    [Fact]
     public void A_territory_filter_inside_a_group_counts_only_that_territory_but_still_borrows()
     {
         // Jefferson City's four free windows keep the area Open; the territory filter leaves them out, so it borrows.
