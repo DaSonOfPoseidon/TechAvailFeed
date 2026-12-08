@@ -85,7 +85,7 @@ replay of 296 historic cross-region jobs (2026-12-07).
 - Only an area with a row can borrow, since a window lent to any other would leave its home and show nowhere. A region
   filter shows one area, but the grid is built from every area's techs and work (`capacity.xlsx` passes them whole), so
   an area filter shows the same cell as the unfiltered sheet. That includes an area without techs: the unfiltered sheet
-  has no row for it, so it cannot borrow, and filtered it shows Closed or No Techs, unborrowed. A territory filter
+  has no row for it, so it cannot borrow, and filtered it shows Closed, unborrowed. A territory filter
   inside a group trims the shown area to that territory's techs and work, as it always has, so its cell can borrow
   where the whole area wouldn't. A lent window's start also joins the note's window list.
 - **The calendar** (install only) serves a row's borrowed windows as `secondary_slots` (`InstallAvailability.LentWindows`,
