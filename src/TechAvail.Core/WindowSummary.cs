@@ -3,19 +3,8 @@ using Slot = (System.DateOnly Date, string Area, System.DateTime Window);
 
 namespace TechAvail.Core;
 
-// Secondary: techs of other areas lent to this row. Lent: its own techs lent away. SecondaryCover: Net is 0 or less,
-// but a tech who lists the area as a secondary region is still free in the window.
-public sealed record WindowRow(
-    DateOnly Date,
-    string Area,
-    DateTime Window,
-    int Available,
-    int Unassigned,
-    bool Mdu,
-    int Secondary = 0,
-    int Lent = 0,
-    bool SecondaryCover = false
-)
+// Secondary: techs of other areas lent to this row. Lent: its own techs lent away.
+public sealed record WindowRow(DateOnly Date, string Area, DateTime Window, int Available, int Unassigned, bool Mdu, int Secondary = 0, int Lent = 0)
 {
     public int Net => Available + Secondary - Lent - Unassigned;
 }
@@ -120,7 +109,7 @@ public static class WindowSummary
                 .Where(k => shown is null || k.Area == shown)
                 .Select(k =>
                 {
-                    var (borrowed, lent, covered) = secondary[k];
+                    var (borrowed, lent) = secondary[k];
                     // A lent tech takes its MDU opening to the area it lends to.
                     var openings = mdu.GetValueOrDefault(k)?.Any(t => !lent.Contains(t)) == true
                         || borrowed.Any(b => mdu.GetValueOrDefault(b.Home)?.Contains(b.TechId) == true);
@@ -132,8 +121,7 @@ public static class WindowSummary
                         unassigned.GetValueOrDefault(k),
                         openings,
                         borrowed.Count,
-                        lent.Count,
-                        covered
+                        lent.Count
                     );
                 }),
         ];
@@ -141,7 +129,7 @@ public static class WindowSummary
 
     // Rules: docs/business-rules.md#secondary-regions-in-the-summary. Only rows that exist borrow, or the lent tech
     // would leave its home row and show nowhere.
-    static Dictionary<Slot, (List<(Slot Home, string TechId)> Borrowed, HashSet<string> Lent, bool Covered)> Lend(
+    static Dictionary<Slot, (List<(Slot Home, string TechId)> Borrowed, HashSet<string> Lent)> Lend(
         List<Slot> keys,
         Dictionary<Slot, Dictionary<string, HashSet<string>>> available,
         Dictionary<Slot, int> unassigned
@@ -149,7 +137,6 @@ public static class WindowSummary
     {
         var borrowed = keys.ToDictionary(k => k, _ => new List<(Slot Home, string TechId)>());
         var lent = keys.ToDictionary(k => k, _ => new HashSet<string>(StringComparer.Ordinal));
-        var covered = new HashSet<Slot>();
         int Net(Slot key) =>
             (available.GetValueOrDefault(key)?.Count ?? 0) + borrowed[key].Count - lent[key].Count - unassigned.GetValueOrDefault(key);
 
@@ -173,10 +160,7 @@ public static class WindowSummary
                     borrowed[key].Add((home, techId));
                 }
             }
-            foreach (var key in deficits.Where(k => Net(k) <= 0))
-                if (rows.Any(h => h.Area != key.Area && available.GetValueOrDefault(h) is { } techs && techs.Any(t => !spent.Contains(t.Key) && t.Value.Contains(key.Area))))
-                    covered.Add(key);
         }
-        return keys.ToDictionary(k => k, k => (borrowed[k], lent[k], covered.Contains(k)));
+        return keys.ToDictionary(k => k, k => (borrowed[k], lent[k]));
     }
 }

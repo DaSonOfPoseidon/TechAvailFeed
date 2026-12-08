@@ -77,18 +77,14 @@ replay of 296 historic cross-region jobs (2026-12-07).
   borrower, -1 of each at home. An area takes every window its lenders can give, not just enough to reach 30%.
 - A borrower's unplaced unassigned work is placed on the lent windows first, by the same overlap rule, and uses them.
   They stay bookable but are no longer free.
-- The cell records `Borrowed`, and a borrowed cell with a window left is never Full (a Full area of 300 windows that
-  borrows one reads Limited, not 0% red). It can still be Full when the work used every lent window.
-- **The red floor.** Percent counts only the lending above, but a cell is red only when no one can cover it: a Full
-  cell reads Limited, with `SecondaryCover`, when a tech from another area that lists it still has a free window after
-  both passes, whatever its home's status. Free, Bookable and Share don't change. No Techs and Closed aren't
-  changed. The week Total sums the final cells and follows the same floor, and the exceptions use the final statuses.
+- The cell records `Borrowed`. Its status follows its percent after lending, like any other cell's: a borrowing cell
+  that still rounds to 0% reads Full (red), so a cell never shows 0% in Limited colours. The week Total sums the final
+  cells and reads its own percent, and the exceptions use the final statuses.
 - Only an area with a row can borrow, since a window lent to any other would leave its home and show nowhere. A region
   filter shows one area, but the grid is built from every area's techs and work (`capacity.xlsx` passes them whole), so
   an area filter shows the same cell as the unfiltered sheet. A territory filter inside a group trims the shown area to
   that territory's techs and work, as it always has, so its cell can borrow where the whole area wouldn't. A lent
   window's start also joins the note's window list.
-- The export marks a borrowed or covered cell with `*`, and the Definitions sheet explains it.
 - **The calendar** (install only) serves a row's borrowed windows as `secondary_slots` (`InstallAvailability.LentWindows`,
   the same pass as the sheet's `Borrowed`), so a grouped row matches the sheet's cell for that area and date. Its
   cells are the rows: areas when grouped, else territories. A lending row's `free_slots` drops by the windows it gives
@@ -101,15 +97,14 @@ replay of 296 historic cross-region jobs (2026-12-07).
   lenders' homes and the counts of any area that borrows after it. The calendar is install only: the TC calendar shows
   no `secondary_slots` (the TC Summary rows do lend). A region filter picks the rows shown
   (inside a group a territory filter also trims that area's techs, as on the sheet), a skill filter narrows the lenders
-  too, and the covered (red-floor) flag has no calendar marker.
+  too.
 
 ## Window summary (Q778)
 
 `WindowSummary` is MBSReporter's Q778 (`region_availability_summary.sql`) on the feed's tech days.
 
 - A window gets a row when a tech is scheduled in it, has free time in it, or unassigned work falls in it.
-  One with no tech left over once the unassigned work is placed reads FULL, unless a secondary tech can still cover it
-  (see below).
+  One with no tech left over once the unassigned work and any lending are placed reads FULL (see below).
 - A tech is scheduled in a window when their shift covers an hour of it that hasn't started (by the lead
   time), and available when a free slot covers an hour of it. An MDU-skilled tech has an MDU opening when a
   free hour starts in the window.
@@ -129,9 +124,7 @@ diverges from Q778, which counts only a tech's own area. `Net` is `Available + S
   the loan. A borrower takes every tech its lenders can give, lowest tech id first. A tech lends once per window.
 - `Secondary` counts the techs a row borrowed; `Lent` those its own techs gave away, so a tech counts in one row only.
   A lent tech takes its MDU opening with it: the borrower's MDU column counts it and the lender's no longer does.
-- **The red floor.** A row with `Net` of 0 or less after lending is FULL only when no tech who lists the area is
-  still free in that window, whatever its home row's `Net`. Otherwise it has `SecondaryCover` and the sheet shows it
-  amber with a `*`, as the install sheet does.
+- A row with `Net` of 0 or less after lending reads FULL (red), as the install sheet's cells follow their percent.
 - A region filter shows one area's rows, but the lending uses every area's techs and work (the controller hands in
   all of them, and the dates come from them too), so an area filter shows the same rows as the unfiltered sheet. A territory filter inside a group trims
   the shown area to that territory's techs and work, as on the install sheet, so its rows can borrow where the whole

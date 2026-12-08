@@ -10,7 +10,6 @@ public static class CapacityExport
 {
     public const string InstallSheet = "Install availability";
     public const string Full = "FULL";
-    public const string CoveredFull = "FULL*";
 
     const double MaxRowHeight = 409;
 
@@ -34,14 +33,7 @@ public static class CapacityExport
 
     public static string AvailabilityNote(InstallGrid grid) =>
         $"Availability: the share of an area's 2-hour booking windows {(grid.WindowStarts.Count > 0 ? $"({InstallAvailability.WindowList(grid.WindowStarts)}) " : "")}"
-        + "that its working techs still have free to book minus unassigned jobs and tickets."
-        + (
-            grid.Rows.SelectMany(r => r.Days.Append(r.Total)).Any(Starred)
-                ? " * marks an area that counts booking windows lent by techs of other areas, or one kept off Full because such a tech still has a window free."
-                : ""
-        );
-
-    static bool Starred(AvailabilityCell cell) => cell.Borrowed > 0 || cell.SecondaryCover;
+        + "that its working techs still have free to book minus unassigned jobs and tickets.";
 
     internal static readonly (string Name, object? Text)[] Definitions =
     [
@@ -51,27 +43,18 @@ public static class CapacityExport
                 + "shift, minus lunch and time off, booked or not), per VP area. Today's only count if they start at "
                 + "least 30 minutes after the export. Each unassigned job or ticket takes the free windows it is scheduled in "
                 + "from one tech in its area, so a window it fills isn't counted as free. A window lent to another area "
-                + "(see *) moves from the lending area's free and bookable counts to the borrowing area's."
+                + "moves from the lending area's free and bookable counts to the borrowing area's."
         ),
         (
             "Status",
             $"Open: {InstallAvailability.LimitedBelow:0%} or more, as shown (whole percent). Limited: under "
-                + $"{InstallAvailability.LimitedBelow:0%}. Full: shows 0% (under half a percent free, or nothing left) and no tech who lists the area as a secondary region has a window free (see *). No Techs: the area's "
+                + $"{InstallAvailability.LimitedBelow:0%}. Full: shows 0% (under half a percent free, or nothing left). No Techs: the area's "
                 + "techs are all on time off. Closed: no tech scheduled, or no booking windows that day (Sunday)."
-        ),
-        (
-            "*",
-            "Install availability sheet: a starred cell includes booking windows lent by techs whose secondary region is "
-                + "this area. Windows are lent only when this area reads Full (0%), No Techs or Closed with no techs scheduled, "
-                + "and only from techs whose own area stays Open (30% or more) after the window goes. A star also marks a cell "
-                + "that shows 0% but reads Limited, not Full: a tech from another area who lists it as a secondary region "
-                + "still has a window free, and it isn't counted in the percent."
         ),
         (
             "Techs Available",
             "Summary sheet: techs with at least an hour free in the window, plus secondary techs, minus the unassigned "
-                + "jobs and tickets that fall in it. FULL when nothing is left (red), unless a tech who lists the area as a "
-                + "secondary region is still free in the window: then FULL* (amber). Today's windows count from 30 minutes "
+                + "jobs and tickets that fall in it. FULL when nothing is left (red). Today's windows count from 30 minutes "
                 + "after the export."
         ),
         (
@@ -101,7 +84,7 @@ public static class CapacityExport
             r.Area,
             r.Window.ToString("h tt", CultureInfo.InvariantCulture),
             r.Secondary - r.Lent is not 0 and var moved ? moved : null,
-            r.Net > 0 ? r.Net : r.SecondaryCover ? CoveredFull : Full,
+            r.Net > 0 ? r.Net : Full,
             r.Net > 0 && r.Mdu ? "Yes" : "No",
         ];
 
@@ -126,13 +109,7 @@ public static class CapacityExport
     static void WriteSheets(XLWorkbook wb, List<WindowRow> windows, List<Block> demand)
     {
         var summary = Xlsx.WriteSheet(wb, "Summary", SummaryColumns, [.. windows.Select(SummaryRow)], stripes: false);
-        Xlsx.Highlight(
-            summary,
-            windows.Count,
-            SummaryColumns.Length,
-            5,
-            [(Full, Xlsx.Bad.Fill, Xlsx.Bad.Font), (CoveredFull, Xlsx.Neutral.Fill, Xlsx.Neutral.Font)]
-        );
+        Xlsx.Highlight(summary, windows.Count, SummaryColumns.Length, 5, [(Full, Xlsx.Bad.Fill, Xlsx.Bad.Font)]);
         Xlsx.WriteSheet(wb, "Unassigned work", BlockColumns, [.. demand.Select(BlockRow)]);
     }
 
@@ -171,14 +148,13 @@ public static class CapacityExport
             foreach (var cell in area.Days.Append(area.Total))
             {
                 var target = ws.Cell(row, ++column);
-                var starred = Starred(cell);
                 if (cell.Share is { } share)
                 {
                     target.Value = share;
-                    target.Style.NumberFormat.Format = starred ? "0%\"*\"" : "0%";
+                    target.Style.NumberFormat.Format = "0%";
                 }
                 else
-                    target.Value = starred ? $"{cell.Status}*" : cell.Status;
+                    target.Value = cell.Status;
                 target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                 Xlsx.Fill(target, StatusColors[cell.Status]);
             }

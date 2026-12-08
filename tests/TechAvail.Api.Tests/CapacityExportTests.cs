@@ -65,13 +65,13 @@ public class CapacityExportTests
     static readonly DateOnly Tuesday = new(2026, 10, 6);
 
     [Fact]
-    public void The_summary_shows_secondary_techs_and_stars_a_covered_row_amber()
+    public void The_summary_shows_secondary_techs_and_reads_full_red()
     {
         List<WindowRow> rows =
         [
             new(Tuesday, "Albany", Eight, 0, 0, false, Secondary: 1),
             new(Tuesday, "Carrollton", Eight, 3, 0, false, Lent: 1),
-            new(Tuesday, "Marshall", Eight, 0, 1, false, SecondaryCover: true),
+            new(Tuesday, "Marshall", Eight, 0, 1, false),
             new(Tuesday, "Xenia", Eight, 0, 1, false),
             new(Tuesday, "Zed", Eight, 1, 0, false),
         ];
@@ -89,10 +89,10 @@ public class CapacityExportTests
                     )
                 )
         );
-        Assert.Equal(["FULL*", "FULL"], [summary.Cell(4, 5).GetText(), summary.Cell(5, 5).GetText()]);
+        Assert.Equal(["FULL", "FULL"], [summary.Cell(4, 5).GetText(), summary.Cell(5, 5).GetText()]);
         static int Argb(string html) => XLColor.FromHtml(html).Color.ToArgb();
         Assert.Equal(
-            [("$E2=\"FULL\"", Argb(Xlsx.Bad.Fill), Argb(Xlsx.Bad.Font)), ("$E2=\"FULL*\"", Argb(Xlsx.Neutral.Fill), Argb(Xlsx.Neutral.Font))],
+            [("$E2=\"FULL\"", Argb(Xlsx.Bad.Fill), Argb(Xlsx.Bad.Font))],
             summary.ConditionalFormats.Select(r =>
                 (r.Values[1].Value.TrimStart('='), r.Style.Fill.BackgroundColor.Color.ToArgb(), r.Style.Font.FontColor.Color.ToArgb())
             )
@@ -204,7 +204,7 @@ public class CapacityExportTests
     }
 
     [Fact]
-    public void Borrowed_and_covered_cells_are_starred_and_the_star_is_defined()
+    public void Borrowed_cells_carry_no_star_and_read_their_own_percent()
     {
         static TechDay Tech(string region, string id, int bookable, int[] freeHours, params string[] secondary) =>
             new(new DateOnly(2026, 10, 16), id, id, region, "INS", [], [], [], [], 0, 0, 0, 8, 0, 0, 0, 0, false, freeHours.Length, 0, bookable)
@@ -213,7 +213,7 @@ public class CapacityExportTests
                 SecondaryRegions = secondary,
             };
 
-        // Carrollton borrows 2 windows from Marshall; Albany stays 0% but Xenia (1/10) could cover it; Zed has no help.
+        // Carrollton borrows 2 windows from Marshall; Albany gets none, since Xenia's home (1/10) is Limited.
         var grid = InstallAvailability.Build(
             [
                 Tech("Albany", "a1", 4, []),
@@ -228,16 +228,14 @@ public class CapacityExportTests
         );
         using var wb = Open(CapacityExport.Workbook(Chicago, Now, 1, null, [], [], [], grid));
         var ws = wb.Worksheet(CapacityExport.InstallSheet);
-        string Format(string area, int column) => ws.Column(1).CellsUsed().Single(c => c.GetString() == area).WorksheetRow().Cell(column).Style.NumberFormat.Format;
-        Assert.Equal("0%\"*\"", Format("Carrollton", 2));
-        Assert.Equal("0%\"*\"", Format("Carrollton", 3));
-        Assert.Equal("0%\"*\"", Format("Albany", 2));
-        Assert.Equal("0%", Format("Marshall", 2));
-        Assert.Equal("0%", Format("Zed", 2));
-        Assert.Equal("0%", Format("Zed", 3));
-        Assert.Contains("lent by techs whose secondary region", About(wb)["*"].GetText());
-        Assert.Contains(" * marks ", CapacityExport.AvailabilityNote(grid));
-        Assert.DoesNotContain(" * marks ", CapacityExport.AvailabilityNote(InstallAvailability.Build([], [], [new DateOnly(2026, 10, 16)], new DateOnly(2026, 10, 16))));
+        IXLCell Cell(string area, int column) => ws.Column(1).CellsUsed().Single(c => c.GetString() == area).WorksheetRow().Cell(column);
+        foreach (var area in new[] { "Albany", "Carrollton", "Marshall", "Xenia", "Zed" })
+            Assert.All(new[] { 2, 3 }, column => Assert.Equal("0%", Cell(area, column).Style.NumberFormat.Format));
+        Assert.Equal(2.0 / 6, Cell("Carrollton", 2).GetDouble(), 6);
+        static int Argb(string html) => XLColor.FromHtml(html).Color.ToArgb();
+        Assert.Equal((0.0, Argb(Xlsx.Bad.Fill)), (Cell("Albany", 2).GetDouble(), Cell("Albany", 2).Style.Fill.BackgroundColor.Color.ToArgb()));
+        Assert.DoesNotContain("*", About(wb).Keys);
+        Assert.DoesNotContain("*", CapacityExport.AvailabilityNote(grid));
     }
 
     [Fact]
@@ -377,7 +375,7 @@ public class CapacityExportTests
             var north = wb.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().Single(c => c.GetString() == "North").WorksheetRow().Cell(2);
             // South gives 3 windows (4/4 down to 1/1); North has 3 of 7 free.
             Assert.Equal(3.0 / 7, north.GetDouble(), 6);
-            Assert.Equal("0%\"*\"", north.Style.NumberFormat.Format);
+            Assert.Equal("0%", north.Style.NumberFormat.Format);
         }
     }
 

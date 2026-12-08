@@ -3,9 +3,8 @@ using TechAvail.Core.Parsing;
 
 namespace TechAvail.Core;
 
-// Borrowed: booking windows lent by techs whose secondary region is this area. SecondaryCover: Full by the numbers but
-// such a tech still has a window free, so it reads Limited.
-public sealed record AvailabilityCell(int Free, int Bookable, double? Share, string Status, int Borrowed = 0, bool SecondaryCover = false);
+// Borrowed: booking windows lent by techs whose secondary region is this area.
+public sealed record AvailabilityCell(int Free, int Bookable, double? Share, string Status, int Borrowed = 0);
 
 public sealed record AvailabilityRow(string Area, List<AvailabilityCell> Days, AvailabilityCell Total);
 
@@ -147,32 +146,16 @@ public static class InstallAvailability
         return new Placement(used, [.. open.Values.SelectMany(t => t)], unplaced);
     }
 
-    // The cell after lending. A borrowed cell with a window left is never Full, and a Full cell that a secondary tech
-    // could still cover reads Limited.
     static AvailabilityCell Settled(AvailabilityCell primary, Lending lending, (string Area, DateOnly Date) cell)
     {
         var (lent, given, placed) = (lending.Lent.GetValueOrDefault(cell)?.Count ?? 0, lending.Given.GetValueOrDefault(cell), lending.Placed.GetValueOrDefault(cell));
-        var settled = primary;
-        if (lent > 0 || given > 0)
-        {
-            settled = Cell(primary.Free - given + lent - placed, primary.Bookable - given + lent) with { Borrowed = lent };
-            if (settled.Status == Full && settled.Free > 0)
-                settled = settled with { Status = Limited };
-        }
-        return settled.Status == Full && lending.Covered.Contains(cell) ? settled with { Status = Limited, SecondaryCover = true } : settled;
+        return lent > 0 || given > 0 ? Cell(primary.Free - given + lent - placed, primary.Bookable - given + lent) with { Borrowed = lent } : primary;
     }
 
-    static AvailabilityCell Total(List<AvailabilityCell> cells)
-    {
-        if (cells.All(c => c.Share is null))
-            return Cell(0, 0, cells.Any(c => c.Status == NoTechs) ? NoTechs : Closed);
-        var total = Cell(cells.Sum(c => c.Free), cells.Sum(c => c.Bookable)) with { Borrowed = cells.Sum(c => c.Borrowed) };
-        if (total.Status != Full)
-            return total;
-        if (total.Borrowed > 0 && total.Free > 0)
-            return total with { Status = Limited };
-        return cells.Any(c => c.SecondaryCover) ? total with { Status = Limited, SecondaryCover = true } : total;
-    }
+    static AvailabilityCell Total(List<AvailabilityCell> cells) =>
+        cells.All(c => c.Share is null)
+            ? Cell(0, 0, cells.Any(c => c.Status == NoTechs) ? NoTechs : Closed)
+            : Cell(cells.Sum(c => c.Free), cells.Sum(c => c.Bookable)) with { Borrowed = cells.Sum(c => c.Borrowed) };
 
     // A cell is a key from keyOf and a day: AreaFor on the sheet; on the calendar, that or the territory's CurrentName.
     sealed record Pass(Dictionary<(string Key, DateOnly Date), List<TechDay>> ByCell, Func<string, DateOnly, AvailabilityCell> Primary, Lending Lending);

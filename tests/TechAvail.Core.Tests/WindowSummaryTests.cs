@@ -143,17 +143,17 @@ public class WindowSummaryTests
         var rows = Summary(All(Booked("n1", "North"), Free("s1", "South", "North"), Free("s2", "South")));
         var north = Row(rows, "North", "08:00");
         var south = Row(rows, "South", "08:00");
-        Assert.Equal((0, 1, 1, false), (north.Available, north.Secondary, north.Net, north.SecondaryCover));
+        Assert.Equal((0, 1, 1), (north.Available, north.Secondary, north.Net));
         Assert.Equal((2, 1, 1), (south.Available, south.Lent, south.Net));
         Assert.Equal(1, Row(rows, "North", "10:00").Net);
     }
 
     [Fact]
-    public void A_home_row_with_net_one_lends_nothing_but_still_covers()
+    public void A_home_row_with_net_one_lends_nothing()
     {
         var rows = Summary(All(Booked("n1", "North"), Free("s1", "South", "North")));
         var north = Row(rows, "North", "08:00");
-        Assert.Equal((0, 0, 0, true), (north.Secondary, north.Net, north.Lent, north.SecondaryCover));
+        Assert.Equal((0, 0, 0), (north.Secondary, north.Net, north.Lent));
         Assert.Equal((1, 0), (Row(rows, "South", "08:00").Net, Row(rows, "South", "08:00").Lent));
     }
 
@@ -189,16 +189,9 @@ public class WindowSummaryTests
         var rows = Summary(All(Booked("n1", "North"), Booked("o1", "Oak"), Free("s1", "South", "Oak;North"), Free("s2", "South")));
         var north = Row(rows, "North", "08:00");
         var oak = Row(rows, "Oak", "08:00");
-        Assert.Equal((1, 1, false), (north.Secondary, north.Net, north.SecondaryCover));
-        // s1 is spent: Oak gets nothing and no free tech is left to cover it, so it reads FULL.
-        Assert.Equal((0, 0, false), (oak.Secondary, oak.Net, oak.SecondaryCover));
-    }
-
-    [Fact]
-    public void A_row_nobody_lists_has_no_cover()
-    {
-        var rows = Summary(All(Booked("n1", "North"), Free("s1", "South"), Free("s2", "South")));
-        Assert.Equal((0, 0, false), (Row(rows, "North", "08:00").Secondary, Row(rows, "North", "08:00").Net, Row(rows, "North", "08:00").SecondaryCover));
+        Assert.Equal((1, 1), (north.Secondary, north.Net));
+        // s1 is spent: Oak gets nothing, so it reads FULL.
+        Assert.Equal((0, 0), (oak.Secondary, oak.Net));
     }
 
     [Fact]
@@ -207,7 +200,6 @@ public class WindowSummaryTests
         var rows = Summary(All(Booked("n1", "North"), [B("shift", "08:00", "10:00", "s1", "South", secondary: "North")], Free("s2", "South")));
         Assert.Equal(1, Row(rows, "North", "08:00").Secondary);
         Assert.Equal(0, Row(rows, "North", "10:00").Secondary);
-        Assert.False(Row(rows, "North", "10:00").SecondaryCover);
     }
 
     [Fact]
@@ -246,7 +238,7 @@ public class WindowSummaryTests
     public void Techs_without_secondary_regions_leave_every_row_as_it_was()
     {
         var rows = Summary(All(Booked("n1", "North"), Free("s1", "South"), Free("s2", "South")));
-        Assert.All(rows, r => Assert.Equal((0, 0, false), (r.Secondary, r.Lent, r.SecondaryCover)));
+        Assert.All(rows, r => Assert.Equal((0, 0), (r.Secondary, r.Lent)));
         Assert.Equal(0, Row(rows, "North", "08:00").Net);
     }
 
