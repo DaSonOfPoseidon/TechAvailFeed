@@ -94,7 +94,7 @@ export class KpisPage {
         yAxis: { type: 'value', minInterval: 1, ...c.value },
         series: [
           bar('Booked', '--ta-series-1', (d) => d.booked_slots),
-          bar('Unassigned', '--ta-series-2', (d) => d.unassigned_jobs + d.unassigned_tickets),
+          bar('Unassigned', '--ta-series-2', (d) => d.unassigned),
           bar('Free', '--ta-series-3', (d) => d.free_slots),
         ],
       };

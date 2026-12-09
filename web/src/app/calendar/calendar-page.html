@@ -57,14 +57,9 @@
                             >+{{ cell.secondary_slots }}</span
                           >
                         }
-                        @if (cell.unassigned_jobs + cell.unassigned_tickets > 0) {
-                          <span
-                            class="badge"
-                            [attr.aria-label]="
-                              cell.unassigned_jobs + cell.unassigned_tickets + ' unassigned'
-                            "
-                          >
-                            {{ cell.unassigned_jobs + cell.unassigned_tickets }}
+                        @if (cell.unassigned > 0) {
+                          <span class="badge" [attr.aria-label]="cell.unassigned + ' unassigned'">
+                            {{ cell.unassigned }}
                           </span>
                         }
                       </a>

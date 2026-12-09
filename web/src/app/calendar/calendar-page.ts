@@ -70,7 +70,7 @@ export class CalendarPage {
             `${cell.secondary_slots} more 2-hour slots lent by techs whose secondary region this is, from homes with time to spare`,
           ]
         : []),
-      cell.unassigned_jobs + cell.unassigned_tickets > 0
+      cell.unassigned > 0
         ? `${cell.unassigned_jobs} jobs and ${cell.unassigned_tickets} tickets unassigned`
         : 'Nothing unassigned',
     ].join('\n');

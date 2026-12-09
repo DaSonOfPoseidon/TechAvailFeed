@@ -128,6 +128,7 @@ public class ApiTests
         var today = body["days"]![0]!;
         Assert.Equal(2, today["totals"]!["techs_on"]!.GetValue<int>());
         Assert.Equal(1, today["totals"]!["unassigned_jobs"]!.GetValue<int>());
+        Assert.Equal(1, today["totals"]!["unassigned"]!.GetValue<int>());
         Assert.Equal(["North", "South"], Strings(today["by_region"], "region"));
     }
 
@@ -479,6 +480,28 @@ public class ApiTests
         );
         var tc = await api.Get("/api/v1/kpis/capacity?start=2026-10-10&days=3&calendar=tc");
         Assert.Equal(["2026-10-10", "2026-10-11", "2026-10-12"], Strings(tc["series"], "date"));
+    }
+
+    [DbFact]
+    public async Task A_worked_sunday_with_no_bookable_slots_stays_in_the_trend_series()
+    {
+        // Sunday 10/04 is before today, so its windows are all past the lead time; 10/11 has a shift too short for a window.
+        var (past, short_) = (new DateOnly(2026, 10, 4), new DateOnly(2026, 10, 11));
+        static Block OnDay(Block b, DateOnly day) =>
+            b with { WorkDate = day, StartsAt = day.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = day.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
+        using var api = new Api(
+            [
+                .. Blocks,
+                OnDay(B("shift_tc", "08:00", "17:00", "t", "North", "TC"), past),
+                OnDay(B("shift_tc", "08:00", "09:00", "t", "North", "TC"), short_),
+            ]
+        );
+        var pastDay = await api.Get("/api/v1/kpis/capacity?start=2026-10-04&days=1&calendar=tc");
+        Assert.Equal(["2026-10-04"], Strings(pastDay["series"], "date"));
+        Assert.Equal(0, pastDay["series"]![0]!["bookable_slots"]!.GetValue<int>());
+        var shortDay = await api.Get("/api/v1/kpis/capacity?start=2026-10-11&days=1&calendar=tc");
+        Assert.Equal(["2026-10-11"], Strings(shortDay["series"], "date"));
+        Assert.Equal(0, shortDay["series"]![0]!["bookable_slots"]!.GetValue<int>());
     }
 
     [DbFact]

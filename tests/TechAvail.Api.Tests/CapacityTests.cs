@@ -65,7 +65,8 @@ public class CapacityTests
         // Each tech has four windows (8, 10, 1, 3); a's job takes 8-10 and b's ticket 1-3; 5-7 is past both shifts.
         Assert.Equal((8, 6, 2), (t.BookableSlots, t.FreeSlots, t.BookedSlots));
         Assert.Equal((3, 4, 1), (monday.ByRegion[0].FreeSlots, monday.ByRegion[0].BookableSlots, monday.ByRegion[0].BookedSlots));
-        Assert.Equal((1, 1), (t.UnassignedJobs, t.UnassignedTickets));
+        Assert.Equal((1, 1, 2), (t.UnassignedJobs, t.UnassignedTickets, t.Unassigned));
+        Assert.Equal(2, CapacityRollup.RegionTotals(Build()).Sum(r => r.Unassigned));
         Assert.Equal((3.0, 10.0), (t.UnassignedH, t.NetH));
         Assert.Equal(4, t.NetSlots);
         Assert.Equal(2, monday.ByRegion[0].NetSlots);

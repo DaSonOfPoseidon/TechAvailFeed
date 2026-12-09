@@ -39,6 +39,7 @@ export interface Capacity {
   tickets: number;
   unassigned_jobs: number;
   unassigned_tickets: number;
+  unassigned: number;
   unassigned_h: number;
   utilization: number | null;
   net_slots: number;
@@ -131,6 +132,7 @@ export interface RegionTotal {
   tickets: number;
   unassigned_jobs: number;
   unassigned_tickets: number;
+  unassigned: number;
   unassigned_h: number;
   utilization: number | null;
   net_slots: number;

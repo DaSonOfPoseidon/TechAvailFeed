@@ -21,6 +21,7 @@ public class Capacity
     public int Tickets { get; set; }
     public int UnassignedJobs { get; set; }
     public int UnassignedTickets { get; set; }
+    public int Unassigned => UnassignedJobs + UnassignedTickets;
     public double UnassignedH { get; set; }
 
     // Set by Finish(): booked / bookable slots, and what is left once unassigned work is placed.
@@ -147,7 +148,10 @@ public sealed record RegionTotal(
     int NetSlots,
     double NetH,
     int TechDaysOff
-);
+)
+{
+    public int Unassigned => UnassignedJobs + UnassignedTickets;
+}
 
 public static class CapacityRollup
 {

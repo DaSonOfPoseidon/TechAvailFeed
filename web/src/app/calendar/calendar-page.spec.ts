@@ -22,6 +22,7 @@ function cap(free: number, utilization: number | null, bookable = 5): Capacity {
     tickets: 0,
     unassigned_jobs: 0,
     unassigned_tickets: 0,
+    unassigned: 0,
     unassigned_h: 0,
     utilization,
     net_slots: free,
@@ -187,6 +188,13 @@ describe('secondary slots', () => {
     expect(text).toContain('2 free of 5 bookable 2-hour slots (60% booked)');
     expect(text).not.toContain('1-hour');
     expect(text).toContain('Nothing unassigned');
+  });
+
+  it('reports the unassigned count the API gives', async () => {
+    const page = await render('/calendar');
+    const base = { ...cap(2, 0.6), unassigned_jobs: 1, unassigned_tickets: 1 };
+    expect(tooltip(page, { ...base, unassigned: 2 })).toContain('1 jobs and 1 tickets unassigned');
+    expect(tooltip(page, { ...base, unassigned: 0 })).toContain('Nothing unassigned');
   });
 
   it('shades a cell by the share of its slots booked', async () => {
