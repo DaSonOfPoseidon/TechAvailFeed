@@ -37,7 +37,9 @@ reasoning that spans more than one member. Keep the two in step.
 `InstallAvailability` builds the VP's "Residential Install Availability" sheet, the first sheet of
 `capacity.xlsx`.
 
-- It covers the same day and the next few business days only, so it doesn't promote scheduling further out.
+- It covers 21 days from the start (`Availability.ExportDays`), laid out as three tables, one per seven-day week counted
+  from the start date (not the calendar week). Each has its own total, over its own days. A Sunday nobody works is left
+  out, so a week usually has six date columns. The exceptions text above them covers only the first two days.
 - Availability is the share of an area's bookable booking windows still free (`FreeWindows /
   BookableWindows`). A tech with available time or a bookable window is working, and their share counts even
   when nothing is left, so an all-booked area reads 0%, Full. Share is null when no tech could take work

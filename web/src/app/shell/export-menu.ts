@@ -116,7 +116,7 @@ export class ReportDialog {
     </button>
     <mat-menu #menu="matMenu" xPosition="before">
       <button mat-menu-item (click)="save('capacity.xlsx', capacityQuery())">
-        Capacity, next 5 business days
+        Capacity, next 21 days
       </button>
       <button mat-menu-item (click)="save('outcomes.xlsx', outcomeQuery())">Outcome history</button>
       <button mat-menu-item (click)="save('diagnostics.xlsx', { group: state.get('group') })">
@@ -134,7 +134,7 @@ export class ExportMenu {
   private readonly snack = inject(MatSnackBar);
   protected readonly busy = signal(false);
 
-  // The workbook always covers the next 5 business days, whatever the calendar's day count.
+  // The workbook always covers the next 21 days, whatever the calendar's day count.
   protected capacityQuery(): Query {
     return { ...this.state.capacity(), regions: null, days: null };
   }
