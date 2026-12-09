@@ -385,11 +385,11 @@ public class AvailabilityTests
         Assert.Equal([("dual", true)], days.Select(d => (d.TechId, d.OnTimeOff)));
     }
 
-    static (int, int) WindowCounts(DateOnly day, string skills, IEnumerable<Block> work, DateTime? now = null)
+    static int WindowCounts(DateOnly day, string skills, IEnumerable<Block> work, DateTime? now = null)
     {
         Block[] blocks = [B("shift", day, "08:00", "19:00") with { Skills = skills }, .. work];
         var techDay = Assert.Single(Availability.TechDays(blocks, now ?? Early));
-        return (techDay.FreeWindows, techDay.HourOpenings);
+        return techDay.FreeWindows;
     }
 
     static Block HourJob(DateOnly day, string start, string end, string skills = "VOI") =>
@@ -398,9 +398,22 @@ public class AvailabilityTests
     [Fact]
     public void An_open_weekday_has_five_windows_and_a_saturday_four()
     {
-        Assert.Equal((5, 0), WindowCounts(Tuesday, "INS,VOI", []));
-        Assert.Equal((4, 0), WindowCounts(Saturday, "INS,VOI", []));
+        Assert.Equal(5, WindowCounts(Tuesday, "INS,VOI", []));
+        Assert.Equal(4, WindowCounts(Saturday, "INS,VOI", []));
         Assert.Equal(["09:00", "11:00", "14:00", "16:00"], Availability.BookingWindows(OldSaturday).Select(w => w.ToString("HH:mm")));
+    }
+
+    [Fact]
+    public void A_trouble_call_sunday_has_the_weekday_windows_and_an_install_sunday_has_none()
+    {
+        var sunday = new DateOnly(2026, 10, 18);
+        var tc = Assert.Single(Availability.TechDays([B("shift_tc", sunday, "08:00", "19:00")], Early, calendar: "tc"));
+        Assert.Equal((5, 5), (tc.BookableWindows, tc.FreeWindows));
+        Assert.Equal(["08:00", "10:00", "13:00", "15:00", "17:00"], Starts(tc.BookableWindowStarts));
+        var install = Assert.Single(Availability.TechDays([B("shift", sunday, "08:00", "19:00")], Early));
+        Assert.Equal((0, 0), (install.BookableWindows, install.FreeWindows));
+        Assert.Equal(Availability.BookingWindows(Tuesday).Select(w => w.TimeOfDay), Availability.BookingWindows(sunday, "tc").Select(w => w.TimeOfDay));
+        Assert.Empty(Availability.BookingWindows(sunday, "install"));
     }
 
     [Fact]
@@ -428,35 +441,27 @@ public class AvailabilityTests
 
     [Fact]
     public void A_two_hour_job_takes_its_window() =>
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "INS,VOI", [B("job", Tuesday, "10:00", "12:00")]));
+        Assert.Equal(4, WindowCounts(Tuesday, "INS,VOI", [B("job", Tuesday, "10:00", "12:00")]));
 
     [Fact]
-    public void A_one_hour_job_leaves_an_opening_for_a_tech_who_can_take_one()
+    public void A_one_hour_job_takes_its_whole_window_whatever_the_techs_skills()
     {
-        Assert.Equal((4, 1), WindowCounts(Tuesday, "INS,VOI", [HourJob(Tuesday, "08:00", "09:00")]));
-        Assert.Equal((4, 1), WindowCounts(Tuesday, "MDU", [HourJob(Tuesday, "14:00", "15:00", skills: "INH")]));
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "INS", [HourJob(Tuesday, "08:00", "09:00")]));
+        Assert.Equal(4, WindowCounts(Tuesday, "INS,VOI", [HourJob(Tuesday, "08:00", "09:00")]));
+        Assert.Equal(4, WindowCounts(Tuesday, "MDU", [HourJob(Tuesday, "14:00", "15:00", skills: "INH")]));
+        Assert.Equal(4, WindowCounts(Tuesday, "INS", [HourJob(Tuesday, "08:00", "09:00")]));
     }
 
     [Fact]
-    public void A_repeated_one_hour_job_row_still_leaves_an_opening() =>
-        Assert.Equal((4, 1), WindowCounts(Tuesday, "VOI", [HourJob(Tuesday, "08:00", "09:00"), HourJob(Tuesday, "08:00", "09:00")]));
-
-    [Fact]
-    public void A_one_hour_job_with_other_work_in_its_window_leaves_no_opening()
-    {
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "VOI", [HourJob(Tuesday, "08:00", "09:00"), B("ticket", Tuesday, "09:00", "09:30")]));
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "VOI", [HourJob(Tuesday, "08:30", "09:30")]));
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "VOI", [B("job", Tuesday, "08:00", "09:00") with { Skills = "INS" }]));
-    }
+    public void A_repeated_job_row_takes_one_window() =>
+        Assert.Equal(4, WindowCounts(Tuesday, "VOI", [HourJob(Tuesday, "08:00", "09:00"), HourJob(Tuesday, "08:00", "09:00")]));
 
     [Fact]
     public void Time_off_in_a_window_removes_it() =>
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "INS", [B("time_off", Tuesday, "16:00", "17:00")]));
+        Assert.Equal(4, WindowCounts(Tuesday, "INS", [B("time_off", Tuesday, "16:00", "17:00")]));
 
     [Fact]
     public void Started_windows_dont_count() =>
-        Assert.Equal((2, 0), WindowCounts(Tuesday, "INS", [], now: At(Tuesday, "12:40")));
+        Assert.Equal(2, WindowCounts(Tuesday, "INS", [], now: At(Tuesday, "12:40")));
 
     [Fact]
     public void Business_work_blocks_the_install_window_but_counts_as_no_job()
@@ -467,7 +472,6 @@ public class AvailabilityTests
         Assert.DoesNotContain(At(Tuesday, "08:00"), day.FreeWindowStarts);
         Assert.Equal((0, 0, 2.0), (day.Jobs, day.Tickets, day.BookedHours));
         Assert.Equal(["job_business"], day.Work.Select(b => b.Kind));
-        Assert.Equal(0, day.HourOpenings);
     }
 
     [Fact]
@@ -499,8 +503,8 @@ public class AvailabilityTests
     }
 
     [Fact]
-    public void Business_work_takes_a_window_and_leaves_no_one_hour_opening() =>
-        Assert.Equal((4, 0), WindowCounts(Tuesday, "INS,VOI", [B("job_business", Tuesday, "08:00", "09:00") with { Skills = "VOI" }]));
+    public void Business_work_takes_a_window_whatever_its_length() =>
+        Assert.Equal(4, WindowCounts(Tuesday, "INS,VOI", [B("job_business", Tuesday, "08:00", "09:00") with { Skills = "VOI" }]));
 
     [Fact]
     public void Business_work_is_not_demand()

@@ -12,7 +12,7 @@ import { FilterBar } from '../filters/filter-bar';
 import { FilterState } from '../filters/filter-state';
 import { ErrorPanel } from '../shared/error-panel';
 import { Freshness, refreshEvery } from '../shared/freshness';
-import { addDays, dayLabel, hhmm, hours, percent, regionName } from '../shared/time';
+import { addDays, dayLabel, hhmm, percent, regionName } from '../shared/time';
 import { techLabels } from '../shared/techs';
 import { bars, windowFor } from './timeline';
 
@@ -81,7 +81,6 @@ export class DayPage {
   protected readonly next = computed(() => addDays(this.date(), 1));
   protected readonly dayLabel = dayLabel;
   protected readonly hhmm = hhmm;
-  protected readonly hours = hours;
   protected readonly percent = percent;
   protected readonly regionName = regionName;
 }

@@ -13,28 +13,33 @@ public class Capacity
     public double BookedH { get; set; }
     public double FreeH { get; set; }
 
+    // Booking windows: bookable lie wholly inside a tech's available time, free have no work in them, booked is the rest.
+    public int BookableSlots { get; set; }
+    public int BookedSlots { get; set; }
     public int FreeSlots { get; set; }
-    public int FreeHourSlots { get; set; }
     public int Jobs { get; set; }
     public int Tickets { get; set; }
     public int UnassignedJobs { get; set; }
     public int UnassignedTickets { get; set; }
+    public int Unassigned => UnassignedJobs + UnassignedTickets;
     public double UnassignedH { get; set; }
 
-    // Set by Finish(): booked / available, and the free hours left once unassigned work is placed.
+    // Set by Finish(): booked / bookable slots, and what is left once unassigned work is placed.
     public double? Utilization { get; set; }
+    public int NetSlots { get; set; }
     public double NetH { get; set; }
 
     public void AddDay(TechDay day)
     {
-        TechsOn += day.AvailableHours > 0 ? 1 : 0;
+        TechsOn += day.BookableWindows > 0 ? 1 : 0;
         TechsOff += day.OnTimeOff ? 1 : 0;
         ShiftH += day.ShiftHours;
         AvailableH += day.AvailableHours;
         BookedH += day.BookedHours;
         FreeH += day.FreeHours;
+        BookableSlots += day.BookableWindows;
+        BookedSlots += day.BookableWindows - day.FreeWindows;
         FreeSlots += day.FreeWindows;
-        FreeHourSlots += day.HourOpenings;
         Jobs += day.Jobs;
         Tickets += day.Tickets;
     }
@@ -55,10 +60,13 @@ public class Capacity
         BookedH = Math.Round(BookedH, 2);
         FreeH = Math.Round(FreeH, 2);
         UnassignedH = Math.Round(UnassignedH, 2);
-        Utilization = AvailableH != 0 ? Math.Round(BookedH / AvailableH, 3) : null;
+        Utilization = SlotUtilization();
+        NetSlots = FreeSlots - UnassignedJobs - UnassignedTickets;
         NetH = Math.Round(FreeH - UnassignedH, 2);
         return this;
     }
+
+    double? SlotUtilization() => BookableSlots != 0 ? Math.Round((double)BookedSlots / BookableSlots, 3) : null;
 
     protected void CopyTo(Capacity other)
     {
@@ -68,14 +76,16 @@ public class Capacity
         other.AvailableH = AvailableH;
         other.BookedH = BookedH;
         other.FreeH = FreeH;
+        other.BookableSlots = BookableSlots;
+        other.BookedSlots = BookedSlots;
         other.FreeSlots = FreeSlots;
-        other.FreeHourSlots = FreeHourSlots;
         other.Jobs = Jobs;
         other.Tickets = Tickets;
         other.UnassignedJobs = UnassignedJobs;
         other.UnassignedTickets = UnassignedTickets;
         other.UnassignedH = UnassignedH;
         other.Utilization = Utilization;
+        other.NetSlots = NetSlots;
         other.NetH = NetH;
     }
 
@@ -91,7 +101,11 @@ public class Capacity
     {
         var row = new RegionCapacity { Region = region, SecondarySlots = secondarySlots };
         CopyTo(row);
+        // A lent window is free at home, so it leaves bookable too and isn't read as booked.
         row.FreeSlots -= given;
+        row.BookableSlots -= given;
+        row.NetSlots -= given;
+        row.Utilization = row.SlotUtilization();
         return row;
     }
 }
@@ -122,17 +136,22 @@ public sealed record RegionTotal(
     double AvailableH,
     double BookedH,
     double FreeH,
+    int BookableSlots,
+    int BookedSlots,
     int FreeSlots,
-    int FreeHourSlots,
     int Jobs,
     int Tickets,
     int UnassignedJobs,
     int UnassignedTickets,
     double UnassignedH,
     double? Utilization,
+    int NetSlots,
     double NetH,
     int TechDaysOff
-);
+)
+{
+    public int Unassigned => UnassignedJobs + UnassignedTickets;
+}
 
 public static class CapacityRollup
 {
@@ -244,8 +263,9 @@ public static class CapacityRollup
             total.AvailableH += row.AvailableH;
             total.BookedH += row.BookedH;
             total.FreeH += row.FreeH;
+            total.BookableSlots += row.BookableSlots;
+            total.BookedSlots += row.BookedSlots;
             total.FreeSlots += row.FreeSlots;
-            total.FreeHourSlots += row.FreeHourSlots;
             total.Jobs += row.Jobs;
             total.Tickets += row.Tickets;
             total.UnassignedJobs += row.UnassignedJobs;
@@ -263,14 +283,16 @@ public static class CapacityRollup
                     t.AvailableH,
                     t.BookedH,
                     t.FreeH,
+                    t.BookableSlots,
+                    t.BookedSlots,
                     t.FreeSlots,
-                    t.FreeHourSlots,
                     t.Jobs,
                     t.Tickets,
                     t.UnassignedJobs,
                     t.UnassignedTickets,
                     t.UnassignedH,
                     t.Utilization,
+                    t.NetSlots,
                     t.NetH,
                     t.TechsOff
                 );

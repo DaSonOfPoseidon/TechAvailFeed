@@ -13,7 +13,7 @@ import { ChartOptions, EChart, chrome, cssColor } from '../shared/echart';
 import { DateField } from '../shared/date-field';
 import { ErrorPanel } from '../shared/error-panel';
 import { Freshness, refreshEvery } from '../shared/freshness';
-import { dayLabel, hours, percent, regionName } from '../shared/time';
+import { dayLabel, percent, regionName } from '../shared/time';
 import { StatsTable, outcome, statsRow } from './stats-table';
 import { techLabels } from '../shared/techs';
 
@@ -79,7 +79,7 @@ export class KpisPage {
       const bar = (name: string, token: string, value: (d: (typeof series)[0]) => number) => ({
         name,
         type: 'bar',
-        stack: 'hours',
+        stack: 'slots',
         barMaxWidth: 24,
         itemStyle: {
           color: cssColor(token),
@@ -90,13 +90,12 @@ export class KpisPage {
       });
       return {
         ...c,
-        tooltip: { ...c.tooltip, valueFormatter: (v: number) => hours(v) },
         xAxis: { type: 'category', data: series.map((d) => dayLabel(d.date)), ...c.category },
-        yAxis: { type: 'value', ...c.value },
+        yAxis: { type: 'value', minInterval: 1, ...c.value },
         series: [
-          bar('Booked', '--ta-series-1', (d) => d.booked_h),
-          bar('Unassigned', '--ta-series-2', (d) => d.unassigned_h),
-          bar('Free', '--ta-series-3', (d) => d.free_h),
+          bar('Booked', '--ta-series-1', (d) => d.booked_slots),
+          bar('Unassigned', '--ta-series-2', (d) => d.unassigned),
+          bar('Free', '--ta-series-3', (d) => d.free_slots),
         ],
       };
     };
@@ -119,19 +118,18 @@ export class KpisPage {
         return {
           ...c,
           grid: { ...c.grid, top: 32 },
-          tooltip: { ...c.tooltip, valueFormatter: (v: number) => hours(v) },
           xAxis: { type: 'category', data: series.map((d) => dayLabel(d.date)), ...c.category },
-          yAxis: { type: 'value', ...c.value },
+          yAxis: { type: 'value', minInterval: 1, ...c.value },
           series: [
             line(
-              'Available',
+              'Bookable',
               '--ta-series-1',
-              series.map((d) => d.available_h),
+              series.map((d) => d.bookable_slots),
             ),
             line(
               'Booked',
               '--ta-series-2',
-              series.map((d) => d.booked_h),
+              series.map((d) => d.booked_slots),
             ),
           ],
         };
@@ -261,6 +259,5 @@ export class KpisPage {
     return totals ? statsRow('all', 'All', totals[this.kind()], this.measure()) : null;
   });
   protected readonly percent = percent;
-  protected readonly hours = hours;
   protected readonly regionName = regionName;
 }

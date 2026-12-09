@@ -2,8 +2,6 @@ import { httpResource } from '@angular/common/http';
 import { Component, computed, inject } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { DecimalPipe } from '@angular/common';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { RouterLink } from '@angular/router';
 import { params } from '../api/feed-api';
 import { CalendarRange, Capacity, RegionCapacity } from '../api/models';
@@ -11,7 +9,7 @@ import { FilterBar } from '../filters/filter-bar';
 import { FilterState, noRegion } from '../filters/filter-state';
 import { Freshness, refreshEvery } from '../shared/freshness';
 import { ErrorPanel } from '../shared/error-panel';
-import { dayLabel, hours, isWeekend, percent, regionName, weekday } from '../shared/time';
+import { dayLabel, isWeekend, percent, regionName, weekday } from '../shared/time';
 import { utilizationStep, utilizationSteps } from './utilization';
 
 // The totals row has no secondary_slots, since lending moves windows between rows.
@@ -38,15 +36,7 @@ export function rows(range: CalendarRange): Row[] {
 
 @Component({
   selector: 'app-calendar-page',
-  imports: [
-    DecimalPipe,
-    ErrorPanel,
-    FilterBar,
-    MatButtonToggleModule,
-    MatProgressBarModule,
-    MatTooltipModule,
-    RouterLink,
-  ],
+  imports: [ErrorPanel, FilterBar, MatProgressBarModule, MatTooltipModule, RouterLink],
   templateUrl: './calendar-page.html',
   styleUrl: './calendar-page.scss',
 })
@@ -67,14 +57,12 @@ export class CalendarPage {
   protected readonly dayLabel = dayLabel;
   protected readonly weekday = weekday;
   protected readonly isWeekend = isWeekend;
-  protected readonly hours = hours;
   protected readonly percent = percent;
 
   protected tooltip(region: string, date: string, cell: Cell): string {
     return [
       `${region}, ${dayLabel(date)}`,
-      `${hours(cell.free_h)} free of ${hours(cell.available_h)} available (${percent(cell.utilization)} booked)`,
-      `${cell.free_slots} free 2-hour slots, ${cell.free_hour_slots} 1-hour openings (voice, equipment, MDU)`,
+      `${cell.free_slots} free of ${cell.bookable_slots} bookable 2-hour slots (${percent(cell.utilization)} booked)`,
       `${cell.techs_on} techs on, ${cell.techs_off} off`,
       `${cell.jobs} jobs, ${cell.tickets} tickets`,
       ...(cell.secondary_slots
@@ -82,8 +70,8 @@ export class CalendarPage {
             `${cell.secondary_slots} more 2-hour slots lent by techs whose secondary region this is, from homes with time to spare`,
           ]
         : []),
-      cell.unassigned_jobs + cell.unassigned_tickets > 0
-        ? `${cell.unassigned_jobs} jobs and ${cell.unassigned_tickets} tickets unassigned (${hours(cell.unassigned_h)})`
+      cell.unassigned > 0
+        ? `${cell.unassigned_jobs} jobs and ${cell.unassigned_tickets} tickets unassigned`
         : 'Nothing unassigned',
     ].join('\n');
   }

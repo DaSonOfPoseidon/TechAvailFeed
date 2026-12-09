@@ -10,7 +10,7 @@ public partial class InstallAvailabilityTests
     static readonly DateOnly Monday = new(2026, 10, 19);
 
     static TechDay Day(DateOnly date, string region, int free, int bookable, string tech = "t1", double available = 8, bool onTimeOff = false) =>
-        new(date, tech, tech, region, "INS", [], [], [], [], 0, 0, 0, available, 0, 0, 0, 0, onTimeOff, free, 0, bookable);
+        new(date, tech, tech, region, "INS", [], [], [], [], 0, 0, 0, available, 0, 0, 0, 0, onTimeOff, free, bookable);
 
     static TechDay Off(DateOnly date, string region, string tech = "t1") => Day(date, region, 0, 0, tech, available: 0, onTimeOff: true);
 

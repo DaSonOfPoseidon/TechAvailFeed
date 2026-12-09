@@ -12,7 +12,7 @@ export type Patch = Record<string, string | number | null>;
 // empty value would mean no filter.
 export const noRegion = '(none)';
 
-// Unset values fall back to the API's own defaults. unit and measure are display choices only.
+// Unset values fall back to the API's own defaults. measure is a display choice only.
 @Injectable({ providedIn: 'root' })
 export class FilterState {
   private readonly router = inject(Router);
@@ -35,9 +35,6 @@ export class FilterState {
   );
   readonly calendar = computed<CalendarKind>(() =>
     this.get('calendar') === 'tc' ? 'tc' : 'install',
-  );
-  readonly unit = computed<'hours' | 'jobs'>(() =>
-    this.get('unit') === 'jobs' ? 'jobs' : 'hours',
   );
   readonly measure = computed<'rate' | 'count'>(() =>
     this.get('measure') === 'count' ? 'count' : 'rate',
@@ -77,7 +74,6 @@ export class FilterState {
         (key === 'calendar' && value === 'install') ||
         (key === 'regions' && value === 'mbs') ||
         (key === 'days' && value === 30) ||
-        (key === 'unit' && value === 'hours') ||
         (key === 'measure' && value === 'rate')
           ? null
           : value;

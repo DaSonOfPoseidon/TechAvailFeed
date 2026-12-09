@@ -13,7 +13,7 @@ reasoning that spans more than one member. Keep the two in step.
 - **Business work.** Assigned FIELDBUS work arrives as `job_business` and `ticket_business`. It blocks its
   tech's time like the base kind (an install-calendar block; a business ticket also blocks the TC calendar,
   a business job doesn't), with the base kind's not-busy statuses, and shows in the day view and `Booked`
-  hours, so the capacity KPIs' booked and free hours and utilization include it. It is in no job or ticket
+  hours, and takes its booking windows, so the capacity KPIs' booked slots and utilization include it. It is in no job or ticket
   count, outcome, diagnostic, map point, arrival, jeopardy row, filter option or unassigned demand: those pick
   work by kind and skip it.
 - **Tech days.** `TechDays` lists every tech and date in the range with a shift on the calendar, or time off.
@@ -28,13 +28,23 @@ reasoning that spans more than one member. Keep the two in step.
   rows for techs, but an active unassigned job in it still gets its row (Available 0), as the job is demand.
   The closure is trimmed in `TechDays` and `FreeSlots`, before any region filter, so every reader sees the same days.
 - **Hours.** For one tech's day, available = shift − lunch − time off; booked is the jobs and tickets inside
-  it; free is the usable slots (`FreeSlots`), so today's are clipped to now + the lead time.
-  booked + free ≤ available: a gap shorter than `MinMinutes` is neither.
-- **Booking windows.** `FreeWindows` and `HourOpenings` count the booking windows a job could still go in,
-  out of `BookableWindows`. A window that hasn't started (by the lead time) and lies wholly inside the
-  available time is bookable, booked or not, and free when no work is in it. A window holding a single
-  1-hour job, with the other hour still available and free, is an opening for another 1-hour job if the
-  tech can do one.
+  it; free is the usable gaps (`FreeSlots`), so today's are clipped to now + the lead time.
+  booked + free ≤ available: a gap shorter than `MinMinutes` is neither. The API still serves these hour
+  fields (`shift_h`, `available_h`, `booked_h`, `free_h`, `unassigned_h`, `net_h`), but the dashboard shows
+  none of them.
+- **Booking windows.** The dashboard counts 2-hour booking windows, not hours (every job is two hours).
+  - **Bookable** (`BookableWindows`): a window that hasn't started (by the lead time) and lies wholly inside
+    the tech's available time, booked or not.
+  - **Free** (`FreeWindows`): a bookable window with no work in it. A 1-hour job or a business job takes its whole
+    window, and no 1-hour opening is counted.
+  - **Booked**: bookable minus free.
+  - **Utilization**: booked ÷ bookable, null when nothing is bookable. A tech with available time but no whole
+    window (a 1-hour shift) counts no window and is not counted as on.
+  - **Net**: free minus the unassigned jobs and tickets, each one whatever its length.
+  - **Lent windows** leave the lender's bookable and free together, so the lender's utilization doesn't read them
+    as booked; the day's totals still count each at its home.
+  - **Trouble calls** run every day, so the TC calendar's Sunday has the weekday windows (`BookingWindows`),
+    where the install calendar has none. The window summary uses the same rule.
 - **Saturdays.** From `NewSaturdaysFrom`, Saturdays run the weekday schedule (lunch at 12:00, the weekday
   windows without 5 PM). Earlier Saturdays keep lunch at 13:00 and windows at 9, 11, 2 and 4, so past days
   don't change.
@@ -127,7 +137,7 @@ replay of 296 historic cross-region jobs (2026-12-07).
   time), and available when a free slot covers an hour of it. An MDU-skilled tech has an MDU opening when a
   free hour starts in the window.
 - Unassigned work counts once (the feed can repeat a row), in the first window it overlaps.
-- Trouble calls run every day, so the TC calendar's Sunday uses the weekday windows.
+- The TC calendar's Sunday uses the weekday windows, as in [Booking windows](#availability).
 
 ### Secondary regions in the summary
 
