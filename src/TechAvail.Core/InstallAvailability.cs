@@ -39,6 +39,7 @@ public static class InstallAvailability
         ("Central MO", ["Columbia Core", "Jefferson City Area", "Boonville-Fayette", "Moberly-Mexico Corridor", "Lake Ozark Area"]),
         ("STL Area", ["St Louis West", "Illinois Metro East", "Illinois South", "Troy-Wentzville"]),
         ("WKLS", ["Warrensburg-Knob Noster", "Sedalia-La Monte"]),
+        ("KC Area", ["Harrisonville-Pleasant Hill", "Oak Grove-Odessa", "Clinton-Butler"]),
     ];
 
     static readonly Dictionary<string, string> AreaOf = Areas

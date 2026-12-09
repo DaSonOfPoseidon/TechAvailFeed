@@ -101,6 +101,13 @@ public partial class InstallAvailabilityTests
     }
 
     [Theory]
+    [InlineData("Harrisonville-Pleasant Hill")]
+    [InlineData("Oak Grove-Odessa")]
+    [InlineData("Clinton-Butler")]
+    public void The_kc_territories_roll_up_into_kc_area(string territory) =>
+        Assert.Equal("KC Area", InstallAvailability.AreaFor(territory));
+
+    [Theory]
     [InlineData("Columbia Core", "Columbia Core", true)]
     [InlineData("Columbia Core", "Central MO", true)]
     [InlineData("Central MO", "Columbia Core", false)]
