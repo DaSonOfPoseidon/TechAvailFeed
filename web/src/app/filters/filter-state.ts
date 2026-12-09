@@ -12,7 +12,7 @@ export type Patch = Record<string, string | number | null>;
 // empty value would mean no filter.
 export const noRegion = '(none)';
 
-// Unset values fall back to the API's own defaults. measure is a display choice only.
+// Unset values fall back to the API's own defaults, except regions (see regionsParam). measure is a display choice only.
 @Injectable({ providedIn: 'root' })
 export class FilterState {
   private readonly router = inject(Router);
@@ -31,7 +31,7 @@ export class FilterState {
   readonly region = computed(() => this.get('region'));
   readonly skill = computed(() => this.get('skill'));
   readonly regions = computed<RegionMode>(() =>
-    this.get('regions') === 'grouped' ? 'grouped' : 'mbs',
+    this.get('regions') === 'mbs' ? 'mbs' : 'grouped',
   );
   readonly calendar = computed<CalendarKind>(() =>
     this.get('calendar') === 'tc' ? 'tc' : 'install',
@@ -45,7 +45,7 @@ export class FilterState {
     return Number.isInteger(days) && days >= 1 && days <= 62 ? days : 30;
   });
 
-  // What the API takes: only `grouped` is a value, the default sends nothing.
+  // The API's own default is per territory, so the dashboard's grouped default is sent explicitly.
   readonly regionsParam = computed(() => (this.regions() === 'grouped' ? 'grouped' : null));
 
   readonly capacity = computed(() => ({
@@ -72,7 +72,7 @@ export class FilterState {
       queryParams[key] =
         value === '' ||
         (key === 'calendar' && value === 'install') ||
-        (key === 'regions' && value === 'mbs') ||
+        (key === 'regions' && value === 'grouped') ||
         (key === 'days' && value === 30) ||
         (key === 'measure' && value === 'rate')
           ? null

@@ -22,7 +22,7 @@ describe('FilterState', () => {
     expect(state.calendar()).toBe('tc');
     expect(state.capacity()).toEqual({
       region: 'North',
-      regions: null,
+      regions: 'grouped',
       skill: null,
       calendar: 'tc',
       start: null,
@@ -54,35 +54,42 @@ describe('FilterState', () => {
     expect(state.calendar()).toBe('install');
   });
 
-  it('reads the grouped regions and sends them to the API', async () => {
-    const { state } = await at('/calendar?regions=grouped');
+  it('groups the regions by default and sends that to the API', async () => {
+    const { state } = await at('/calendar');
     expect(state.regions()).toBe('grouped');
     expect(state.capacity().regions).toBe('grouped');
     expect(state.regionsParam()).toBe('grouped');
   });
 
-  it('treats any other regions value as the MBS list', async () => {
-    const { state } = await at('/calendar?regions=bogus');
+  it('reads the MBS regions and sends no grouping', async () => {
+    const { state } = await at('/calendar?regions=mbs');
     expect(state.regions()).toBe('mbs');
     expect(state.capacity().regions).toBeNull();
+    expect(state.regionsParam()).toBeNull();
+  });
+
+  it('treats any other regions value as grouped, including an old grouped link', async () => {
+    expect((await at('/calendar?regions=bogus')).state.regions()).toBe('grouped');
+    TestBed.resetTestingModule();
+    expect((await at('/calendar?regions=grouped')).state.regions()).toBe('grouped');
   });
 
   it('drops the default regions mode from the URL', async () => {
-    const { state } = await at('/calendar?regions=grouped&skill=INS');
-    await state.set({ regions: 'mbs' });
+    const { state } = await at('/calendar?regions=mbs&skill=INS');
+    await state.set({ regions: 'grouped' });
     expect(TestBed.inject(Router).url).toBe('/calendar?skill=INS');
-    expect(state.regions()).toBe('mbs');
+    expect(state.regions()).toBe('grouped');
   });
 
   it('clears a region the new list lacks when switching', async () => {
-    const { state } = await at('/calendar?region=Columbia%20Core');
+    const { state } = await at('/calendar?regions=mbs&region=Columbia%20Core');
     await state.setRegions('grouped', ['Central MO', 'North']);
-    expect(TestBed.inject(Router).url).toBe('/calendar?regions=grouped');
+    expect(TestBed.inject(Router).url).toBe('/calendar');
     expect(state.region()).toBeNull();
   });
 
   it('keeps a region the new list has, the no-region choice, and any region before the lists load', async () => {
-    const { state } = await at('/calendar?region=North');
+    const { state } = await at('/calendar?regions=mbs&region=North');
     await state.setRegions('grouped', ['Central MO', 'North']);
     expect(state.region()).toBe('North');
     await state.set({ region: noRegion });
