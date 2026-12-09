@@ -481,7 +481,6 @@ public partial class InstallAvailabilityTests
         Assert.Equal((1, 0, 9, 1), (row.Days[0].Free, row.Days[1].Free, row.Total.Bookable, row.Total.Free));
     }
 
-    // The sheet's dates: 21 days from start, with no Sunday (nobody works it).
     static List<DateOnly> WorkDates(DateOnly start) => [.. Dates(start, Availability.ExportDays).Where(d => d.DayOfWeek != DayOfWeek.Sunday)];
 
     [Fact]
