@@ -76,8 +76,8 @@ export function regionOptions(filters: Filters | undefined, mode: RegionMode): s
           [value]="state.regions()"
           (change)="switchRegions($event.value)"
         >
-          <mat-button-toggle value="mbs">MBS regions</mat-button-toggle>
           <mat-button-toggle value="grouped">Grouped</mat-button-toggle>
+          <mat-button-toggle value="mbs">MBS regions</mat-button-toggle>
         </mat-button-toggle-group>
       }
       @if (has('calendar')) {

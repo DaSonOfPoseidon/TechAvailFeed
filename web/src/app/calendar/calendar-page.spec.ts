@@ -72,7 +72,7 @@ describe('calendar rows', () => {
 class Blank {}
 
 describe('calendar page', () => {
-  it('asks for grouped rows and opens the day for the area', async () => {
+  it('asks for grouped rows by default and opens the day for the area', async () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Blank }]),
@@ -80,7 +80,7 @@ describe('calendar page', () => {
         provideHttpClientTesting(),
       ],
     });
-    await TestBed.inject(Router).navigateByUrl('/calendar?regions=grouped');
+    await TestBed.inject(Router).navigateByUrl('/calendar');
     const page = TestBed.createComponent(CalendarPage);
     TestBed.tick();
 
@@ -104,9 +104,7 @@ describe('calendar page', () => {
     TestBed.tick();
 
     const cell = (page.nativeElement as HTMLElement).querySelector('a[href*="region="]');
-    expect(cell?.getAttribute('href')).toBe(
-      '/calendar/2026-10-10?regions=grouped&region=Central%20MO',
-    );
+    expect(cell?.getAttribute('href')).toBe('/calendar/2026-10-10?region=Central%20MO');
   });
 });
 
