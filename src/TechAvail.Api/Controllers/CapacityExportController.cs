@@ -39,7 +39,8 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
             },
             WindowSummary.Build(allDays, allDemand, dates, LocalNow(), calendar, region),
             [.. demand.Where(b => dates.Contains(b.WorkDate)).DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))],
-            install
+            install,
+            from
         );
         return Workbook(data, $"capacity_{Today():yyyy-MM-dd}.xlsx");
     }

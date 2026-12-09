@@ -11,6 +11,9 @@ public sealed record AvailabilityRow(string Area, List<AvailabilityCell> Days, A
 // WindowStarts: the start hours of the booking windows some tech in the grid's areas and days could take, sorted.
 public sealed record InstallGrid(List<DateOnly> Days, List<AvailabilityRow> Rows, List<string> Exceptions, List<int> WindowStarts);
 
+// Start: the week's first calendar date, which a grid with an unworked Sunday there doesn't show. Total covers Days only.
+public sealed record InstallWeek(DateOnly Start, List<DateOnly> Days, List<AvailabilityRow> Rows);
+
 // Rules: docs/business-rules.md#install-availability-vp-update
 public static class InstallAvailability
 {
@@ -244,6 +247,31 @@ public static class InstallAvailability
         ];
         return new InstallGrid([.. dates], rows, Exceptions([.. dates], today, rows), starts);
     }
+
+    // The grid cut into consecutive seven-day weeks counted from start, each with its own totals. Every week keeps the
+    // grid's areas, so a week with no techs shows them closed.
+    public static List<InstallWeek> Weeks(InstallGrid grid, DateOnly start) =>
+        [
+            .. Enumerable
+                .Range(0, grid.Days.Count)
+                .GroupBy(i => (grid.Days[i].DayNumber - start.DayNumber) / 7)
+                .OrderBy(g => g.Key)
+                .Select(g =>
+                {
+                    var indexes = g.ToList();
+                    return new InstallWeek(
+                        start.AddDays(g.Key * 7),
+                        [.. indexes.Select(i => grid.Days[i])],
+                        [
+                            .. grid.Rows.Select(r =>
+                            {
+                                List<AvailabilityCell> cells = [.. indexes.Select(i => r.Days[i])];
+                                return new AvailabilityRow(r.Area, cells, Total(cells));
+                            }),
+                        ]
+                    );
+                }),
+        ];
 
     // "8-10, 10-12, 1-3 and 3-5": each window start as a 12-hour range, the last joined with "and".
     public static string WindowList(IReadOnlyList<int> starts)

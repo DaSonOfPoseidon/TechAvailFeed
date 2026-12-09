@@ -118,15 +118,16 @@ public static class CapacityExport
     }
 
     // Laid out to paste into an email as one block; the exceptions text sits in one wrapped cell so it
-    // pastes as plain lines.
-    static void WriteInstall(XLWorkbook wb, InstallGrid grid)
+    // pastes as plain lines. One table per week, all listing the same areas.
+    static void WriteInstall(XLWorkbook wb, InstallGrid grid, DateOnly start)
     {
         var ws = wb.Worksheets.Add(InstallSheet);
         ws.Cell(1, 1).Value = InstallAvailability.Title;
         ws.Cell(1, 1).Style.Font.Bold = true;
         ws.Cell(1, 1).Style.Font.FontSize = 14;
 
-        var columns = grid.Days.Count + 2;
+        var weeks = InstallAvailability.Weeks(grid, start);
+        var columns = weeks.Select(w => w.Days.Count).DefaultIfEmpty(grid.Days.Count).Max() + 2;
         var text = ws.Range(3, 1, 3, columns).Merge();
         text.FirstCell().Value = string.Join("\n", grid.Exceptions);
         text.Style.Alignment.WrapText = true;
@@ -134,36 +135,39 @@ public static class CapacityExport
         // Excel caps a row at 409 points; a longer list stays whole in the cell (and pastes whole).
         ws.Row(3).Height = Math.Min(15 * grid.Exceptions.Count, MaxRowHeight);
 
-        var row = 5;
-        var header = row;
-        Xlsx.HeaderRow(
-            ws,
-            row,
-            [
-                "Area",
-                .. grid.Days.Select(d => d.ToString("ddd M/d", CultureInfo.InvariantCulture)),
-                $"{grid.Days.Count}-Day Total",
-            ]
-        );
-        foreach (var area in grid.Rows)
+        var row = 3;
+        foreach (var (week, number) in weeks.Select((w, i) => (w, i + 1)))
         {
-            ws.Cell(++row, 1).Value = area.Area;
-            var column = 1;
-            foreach (var cell in area.Days.Append(area.Total))
+            row += 2;
+            var heading = ws.Cell(row, 1);
+            heading.Value = $"Week {number}: {DayLabel(week.Start)} - {DayLabel(week.Start.AddDays(6))}";
+            heading.Style.Font.Bold = true;
+            var header = ++row;
+            Xlsx.HeaderRow(
+                ws,
+                row,
+                ["Area", .. week.Days.Select(DayLabel), $"{week.Days.Count}-Day Total"]
+            );
+            foreach (var area in week.Rows)
             {
-                var target = ws.Cell(row, ++column);
-                if (cell.Share is { } share)
+                ws.Cell(++row, 1).Value = area.Area;
+                var column = 1;
+                foreach (var cell in area.Days.Append(area.Total))
                 {
-                    target.Value = share;
-                    target.Style.NumberFormat.Format = "0%";
+                    var target = ws.Cell(row, ++column);
+                    if (cell.Share is { } share)
+                    {
+                        target.Value = share;
+                        target.Style.NumberFormat.Format = "0%";
+                    }
+                    else
+                        target.Value = cell.Status;
+                    target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+                    Xlsx.Fill(target, StatusColors[cell.Status]);
                 }
-                else
-                    target.Value = cell.Status;
-                target.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
-                Xlsx.Fill(target, StatusColors[cell.Status]);
             }
+            Xlsx.Borders(ws, header, row, week.Days.Count + 2);
         }
-        Xlsx.Borders(ws, header, row, columns);
 
         ws.Cell(++row, 1).Value = "Legend";
         ws.Cell(row, 1).Style.Font.Bold = true;
@@ -180,6 +184,8 @@ public static class CapacityExport
             Xlsx.SetWidth(ws.Column(c), 12);
     }
 
+    static string DayLabel(DateOnly date) => date.ToString("ddd M/d", CultureInfo.InvariantCulture);
+
     public static byte[] Workbook(
         TimeZoneInfo tz,
         DateTimeOffset now,
@@ -188,12 +194,13 @@ public static class CapacityExport
         OrderedDictionary<string, object?> filters,
         List<WindowRow> windows,
         List<Block> demand,
-        InstallGrid? install = null
+        InstallGrid? install = null,
+        DateOnly? start = null
     )
     {
         using var wb = new XLWorkbook();
         if (install is not null)
-            WriteInstall(wb, install);
+            WriteInstall(wb, install, start ?? install.Days.FirstOrDefault());
         WriteSheets(wb, windows, demand);
         new AboutSheet(wb)
             .ExportedAt(tz, now)
