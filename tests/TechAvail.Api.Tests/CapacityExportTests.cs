@@ -157,7 +157,6 @@ public class CapacityExportTests
         Assert.Contains("Carrollton - Closed", grid.Exceptions);
         Assert.DoesNotContain("Carrollton - Limited", grid.Exceptions);
 
-        // One table per week from the start, each under its own heading with its own total, listing the same areas.
         var headers = ws.Column(1).CellsUsed().Where(c => c.GetString() == "Area").Select(c => c.Address.RowNumber).ToList();
         Assert.Equal(3, headers.Count);
         Assert.Equal(
@@ -171,7 +170,6 @@ public class CapacityExportTests
         );
         Assert.Equal("Fri 10/23", ws.Cell(headers[1], 2).GetText());
         Assert.Equal("Fri 10/30", ws.Cell(headers[2], 2).GetText());
-        // A blank row and the next heading sit between two tables.
         Assert.Equal(headers[0] + grid.Rows.Count + 3, headers[1]);
         Assert.True(ws.Row(headers[0] + grid.Rows.Count + 1).IsEmpty());
         Assert.All(headers, h => Assert.Equal(["Carrollton", "Central MO"], Enumerable.Range(1, 2).Select(i => ws.Cell(h + i, 1).GetText())));
