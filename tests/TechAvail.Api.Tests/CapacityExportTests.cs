@@ -124,7 +124,7 @@ public class CapacityExportTests
         var south = summary.RowsUsed().First(r => r.Cell(2).GetString() == "South");
         Assert.Equal(("8 AM", 1.0), (south.Cell(3).GetText(), south.Cell(5).GetDouble()));
         Assert.False(summary.Tables.Single().ShowRowStripes);
-        Assert.Equal(new DateTime(2026, 10, 10), About(wb)["Filter: to"].GetDateTime());
+        Assert.Equal(new DateTime(2026, 10, 26), About(wb)["Filter: to"].GetDateTime());
         Assert.Equal("u1", wb.Worksheet("Unassigned work").Cell(2, 3).GetText());
         var headers = wb.Worksheets.SelectMany(ws => ws.Row(1).CellsUsed()).Select(c => c.GetString()).ToHashSet();
         Assert.DoesNotContain(headers, h => h.Contains("lat", StringComparison.OrdinalIgnoreCase) || h.Contains("lon", StringComparison.OrdinalIgnoreCase));
@@ -137,11 +137,12 @@ public class CapacityExportTests
         static TechDay Day(int date, string region, int free, int bookable) =>
             new(new DateOnly(2026, 10, date), "t", "T", region, "INS", [], [], [], [], 0, 0, 0, 0, 0, 0, 0, 0, false, free, 0, bookable);
 
+        var start = new DateOnly(2026, 10, 16);
         var grid = InstallAvailability.Build(
             [Day(16, "Carrollton", 1, 10), Day(16, "Columbia Core", 2, 10), Day(17, "Columbia Core", 5, 10)],
             [],
-            [new DateOnly(2026, 10, 16), new DateOnly(2026, 10, 17), new DateOnly(2026, 10, 18)],
-            new DateOnly(2026, 10, 16)
+            [.. Enumerable.Range(0, Availability.ExportDays).Select(start.AddDays)],
+            start
         );
         using var wb = Open(CapacityExport.Workbook(Chicago, Now, 1, null, [], [], [], grid));
         Assert.Equal(CapacityExport.InstallSheet, wb.Worksheets.First().Name);
@@ -156,19 +157,38 @@ public class CapacityExportTests
         Assert.Contains("Carrollton - Closed", grid.Exceptions);
         Assert.DoesNotContain("Carrollton - Limited", grid.Exceptions);
 
-        var header = ws.Column(1).CellsUsed().Single(c => c.GetString() == "Area").Address.RowNumber;
-        Assert.Equal(["Area", "Fri 10/16", "Sat 10/17", "Sun 10/18", "3-Day Total"], ws.Row(header).CellsUsed().Select(c => c.GetString()));
+        var headers = ws.Column(1).CellsUsed().Where(c => c.GetString() == "Area").Select(c => c.Address.RowNumber).ToList();
+        Assert.Equal(3, headers.Count);
+        Assert.Equal(
+            ["Week 1: Fri 10/16 - Thu 10/22", "Week 2: Fri 10/23 - Thu 10/29", "Week 3: Fri 10/30 - Thu 11/5"],
+            headers.Select(h => ws.Cell(h - 1, 1).GetText())
+        );
+        Assert.All(headers, h => Assert.True(ws.Cell(h - 1, 1).Style.Font.Bold));
+        Assert.Equal(
+            ["Area", "Fri 10/16", "Sat 10/17", "Sun 10/18", "Mon 10/19", "Tue 10/20", "Wed 10/21", "Thu 10/22", "7-Day Total"],
+            ws.Row(headers[0]).CellsUsed().Select(c => c.GetString())
+        );
+        Assert.Equal("Fri 10/23", ws.Cell(headers[1], 2).GetText());
+        Assert.Equal("Fri 10/30", ws.Cell(headers[2], 2).GetText());
+        Assert.Equal(headers[0] + grid.Rows.Count + 3, headers[1]);
+        Assert.True(ws.Row(headers[0] + grid.Rows.Count + 1).IsEmpty());
+        Assert.All(headers, h => Assert.Equal(["Carrollton", "Central MO"], Enumerable.Range(1, 2).Select(i => ws.Cell(h + i, 1).GetText())));
+
+        var header = headers[0];
         var central = ws.Row(header + 2);
-        Assert.Equal("Central MO", central.Cell(1).GetText());
         Assert.Equal(0.2, central.Cell(2).GetDouble());
         Assert.Equal(XLColor.FromHtml(CapacityExport.StatusColors[InstallAvailability.Limited].Fill), central.Cell(2).Style.Fill.BackgroundColor);
         Assert.Equal(XLColor.FromHtml(CapacityExport.StatusColors[InstallAvailability.Open].Fill), central.Cell(3).Style.Fill.BackgroundColor);
         Assert.Equal(InstallAvailability.Closed, central.Cell(4).GetText());
         Assert.Equal(InstallAvailability.Closed, ws.Row(header + 1).Cell(3).GetText());
+        // The week total covers that week only: 7 of 20 windows in week 1, nothing in week 2.
+        Assert.Equal(0.35, central.Cell(9).GetDouble());
+        Assert.Equal(InstallAvailability.Closed, ws.Cell(headers[1] + 2, 9).GetText());
 
-        // The legend follows the table directly, so the two copy as one block.
-        var last = header + grid.Rows.Count;
+        // The legend follows the last table directly, so the two copy as one block; it and the note appear once.
+        var last = headers[^1] + grid.Rows.Count;
         Assert.Equal("Legend", ws.Cell(last + 1, 1).GetText());
+        Assert.Single(ws.Column(1).CellsUsed(), c => c.GetString() == "Legend");
         Assert.Equal(
             [InstallAvailability.Open, InstallAvailability.Limited, InstallAvailability.Full, InstallAvailability.NoTechs, InstallAvailability.Closed],
             Enumerable.Range(last + 2, 5).Select(r => ws.Cell(r, 1).GetText())
@@ -290,7 +310,7 @@ public class CapacityExportTests
         var response = await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx");
         using var wb = Open(await response.Content.ReadAsByteArrayAsync());
         var sheet = wb.Worksheet(CapacityExport.InstallSheet);
-        return sheet.Column(1).CellsUsed().Single(c => c.GetString() == "North").WorksheetRow().Cell(2).GetDouble();
+        return sheet.Column(1).CellsUsed().First(c => c.GetString() == "North").WorksheetRow().Cell(2).GetDouble();
     }
 
     [DbFact]
@@ -340,13 +360,13 @@ public class CapacityExportTests
 
         using var central = Open(await (await client.GetAsync("/api/v1/capacity.xlsx?region=Central MO")).Content.ReadAsByteArrayAsync());
         var grid = central.Worksheet(CapacityExport.InstallSheet);
-        var row = grid.Column(1).CellsUsed().Single(c => c.GetString() == "Central MO").WorksheetRow();
+        var row = grid.Column(1).CellsUsed().First(c => c.GetString() == "Central MO").WorksheetRow();
         // a has 3 of 4 windows free (8-10 is a job), b all 4.
         Assert.Equal(7.0 / 8, row.Cell(2).GetDouble());
         Assert.DoesNotContain(grid.Column(1).CellsUsed(), c => c.GetString() == "STL Area");
 
         using var one = Open(await (await client.GetAsync("/api/v1/capacity.xlsx?region=Columbia Core")).Content.ReadAsByteArrayAsync());
-        var oneRow = one.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().Single(c => c.GetString() == "Central MO").WorksheetRow();
+        var oneRow = one.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().First(c => c.GetString() == "Central MO").WorksheetRow();
         Assert.Equal(3.0 / 4, oneRow.Cell(2).GetDouble());
     }
 
@@ -372,7 +392,7 @@ public class CapacityExportTests
         foreach (var url in new[] { "/api/v1/capacity.xlsx", "/api/v1/capacity.xlsx?region=North" })
         {
             using var wb = Open(await (await client.GetAsync(url)).Content.ReadAsByteArrayAsync());
-            var north = wb.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().Single(c => c.GetString() == "North").WorksheetRow().Cell(2);
+            var north = wb.Worksheet(CapacityExport.InstallSheet).Column(1).CellsUsed().First(c => c.GetString() == "North").WorksheetRow().Cell(2);
             // South gives 3 windows (4/4 down to 1/1); North has 3 of 7 free.
             Assert.Equal(3.0 / 7, north.GetDouble(), 6);
             Assert.Equal("0%", north.Style.NumberFormat.Format);
@@ -437,7 +457,7 @@ public class CapacityExportTests
 
     [DbTheory]
     [InlineData("9999-12-31")]
-    [InlineData("9999-12-26")]
+    [InlineData("9999-12-11")]
     public async Task A_start_too_close_to_the_last_date_is_rejected(string start)
     {
         using var db = new TestDatabase();
@@ -452,7 +472,25 @@ public class CapacityExportTests
         using var db = new TestDatabase();
         Seed(db);
         using var factory = new ApiFactory(db, Now);
-        Assert.True((await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx?start=9999-12-25")).IsSuccessStatusCode);
+        Assert.True((await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx?start=9999-12-10")).IsSuccessStatusCode);
+    }
+
+    // Weeks count from the start even when it is a Sunday nobody works: the heading names the whole week.
+    [DbFact]
+    public async Task An_unworked_sunday_start_leaves_its_week_six_columns_wide()
+    {
+        using var db = new TestDatabase();
+        Seed(db);
+        using var factory = new ApiFactory(db, Now);
+        using var wb = Open(await (await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx?start=2026-10-11")).Content.ReadAsByteArrayAsync());
+        var ws = wb.Worksheet(CapacityExport.InstallSheet);
+        var headers = ws.Column(1).CellsUsed().Where(c => c.GetString() == "Area").Select(c => c.Address.RowNumber).ToList();
+        Assert.Equal(
+            ["Week 1: Sun 10/11 - Sat 10/17", "Week 2: Sun 10/18 - Sat 10/24", "Week 3: Sun 10/25 - Sat 10/31"],
+            headers.Select(h => ws.Cell(h - 1, 1).GetText())
+        );
+        Assert.Equal(["Area", "Mon 10/12", "Tue 10/13", "Wed 10/14", "Thu 10/15", "Fri 10/16", "Sat 10/17", "6-Day Total"], ws.Row(headers[0]).CellsUsed().Select(c => c.GetString()));
+        Assert.Equal(new DateTime(2026, 10, 31), About(wb)["Filter: to"].GetDateTime());
     }
 
     [DbFact]

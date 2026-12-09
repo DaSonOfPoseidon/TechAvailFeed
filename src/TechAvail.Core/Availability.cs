@@ -81,20 +81,19 @@ public static class Availability
             }
         ).Select(hour => workDate.ToDateTime(new TimeOnly(hour, 0)));
 
-    // Business days are Monday to Saturday; a Sunday in between is kept only when someone works it.
-    public static List<DateOnly> ExportDates(DateOnly start, IEnumerable<TechDay> days, int businessDays = 5)
+    public const int ExportDays = 21;
+
+    // Every date from start for ExportDays days; a Sunday stays only when someone works it.
+    public static List<DateOnly> ExportDates(DateOnly start, IEnumerable<TechDay> days)
     {
         var worked = days.Where(d => d.AvailableHours > 0).Select(d => d.WorkDate).ToHashSet();
-        var dates = new List<DateOnly>();
-        for (var (date, counted) = (start, 0); counted < businessDays; date = date.AddDays(1))
-        {
-            if (date.DayOfWeek != DayOfWeek.Sunday)
-                counted++;
-            else if (!worked.Contains(date))
-                continue;
-            dates.Add(date);
-        }
-        return dates;
+        return
+        [
+            .. Enumerable
+                .Range(0, ExportDays)
+                .Select(start.AddDays)
+                .Where(d => d.DayOfWeek != DayOfWeek.Sunday || worked.Contains(d)),
+        ];
     }
 
     // The feed query's assumed lunch hour.

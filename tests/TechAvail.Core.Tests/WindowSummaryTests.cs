@@ -293,11 +293,14 @@ public class WindowSummaryTests
     static TechDay Shift(DateOnly day) => Availability.TechDays([B("shift", "08:00", "17:00", day: day)], Early, day, day).Single();
 
     [Fact]
-    public void Export_dates_are_five_business_days_without_an_empty_sunday() =>
-        Assert.Equal(
-            [Thursday, Thursday.AddDays(1), Thursday.AddDays(2), Thursday.AddDays(4), Thursday.AddDays(5)],
-            Availability.ExportDates(Thursday, [Shift(Thursday)])
-        );
+    public void Export_dates_span_21_days_without_an_empty_sunday()
+    {
+        var dates = Availability.ExportDates(Thursday, [Shift(Thursday)]);
+        Assert.Equal(Availability.ExportDays - 3, dates.Count);
+        Assert.Equal(Thursday, dates[0]);
+        Assert.Equal(Thursday.AddDays(Availability.ExportDays - 1), dates[^1]);
+        Assert.DoesNotContain(dates, d => d.DayOfWeek == DayOfWeek.Sunday);
+    }
 
     [Fact]
     public void Export_dates_skip_a_sunday_everyone_has_off()
@@ -307,9 +310,11 @@ public class WindowSummaryTests
     }
 
     [Fact]
-    public void Export_dates_keep_a_sunday_someone_works() =>
-        Assert.Equal(
-            [Thursday, Thursday.AddDays(1), Thursday.AddDays(2), Sunday, Thursday.AddDays(4), Thursday.AddDays(5)],
-            Availability.ExportDates(Thursday, [Shift(Thursday), Shift(Sunday)])
-        );
+    public void Export_dates_keep_a_sunday_someone_works()
+    {
+        var dates = Availability.ExportDates(Thursday, [Shift(Thursday), Shift(Sunday)]);
+        Assert.Contains(Sunday, dates);
+        Assert.Equal(Availability.ExportDays - 2, dates.Count);
+        Assert.Equal(Thursday.AddDays(Availability.ExportDays - 1), dates[^1]);
+    }
 }

@@ -480,4 +480,58 @@ public partial class InstallAvailabilityTests
         );
         Assert.Equal((1, 0, 9, 1), (row.Days[0].Free, row.Days[1].Free, row.Total.Bookable, row.Total.Free));
     }
+
+    static List<DateOnly> WorkDates(DateOnly start) => [.. Dates(start, Availability.ExportDays).Where(d => d.DayOfWeek != DayOfWeek.Sunday)];
+
+    [Fact]
+    public void Weeks_split_the_grid_every_seven_days_from_the_start_with_their_own_totals()
+    {
+        var dates = WorkDates(Friday);
+        var week2 = Friday.AddDays(7);
+        // Carrollton is full in week 1 and open in week 2; Columbia Core works only week 1.
+        var techs = dates
+            .Select(d => Day(d, "Carrollton", d < week2 ? 0 : 4, 4))
+            .Concat(dates.Where(d => d < week2).Select(d => Day(d, "Columbia Core", 2, 4, "t2")))
+            .ToList();
+        var grid = InstallAvailability.Build(techs, [], dates, Friday);
+
+        var weeks = InstallAvailability.Weeks(grid, Friday);
+
+        Assert.Equal([Friday, week2, Friday.AddDays(14)], weeks.Select(w => w.Start));
+        Assert.Equal([6, 6, 6], weeks.Select(w => w.Days.Count));
+        Assert.Equal(dates.Take(6), weeks[0].Days);
+        Assert.Equal(dates.Skip(6).Take(6), weeks[1].Days);
+        Assert.All(weeks, w => Assert.Equal(grid.Rows.Select(r => r.Area), w.Rows.Select(r => r.Area)));
+        Assert.All(weeks, w => Assert.All(w.Rows, r => Assert.Equal(w.Days.Count, r.Days.Count)));
+        var carrollton = weeks.Select(w => w.Rows.Single(r => r.Area == "Carrollton").Total).ToList();
+        Assert.Equal((0, 24, InstallAvailability.Full), (carrollton[0].Free, carrollton[0].Bookable, carrollton[0].Status));
+        Assert.Equal((24, 24), (carrollton[1].Free, carrollton[1].Bookable));
+        var central = weeks.Select(w => w.Rows.Single(r => r.Area == "Central MO").Total).ToList();
+        Assert.Equal((12, 24), (central[0].Free, central[0].Bookable));
+        Assert.Equal(InstallAvailability.Closed, central[1].Status);
+        Assert.Equal(grid.Rows.Single(r => r.Area == "Carrollton").Days.Take(6), weeks[0].Rows.Single(r => r.Area == "Carrollton").Days);
+    }
+
+    [Fact]
+    public void Weeks_count_from_the_start_even_when_it_is_a_missing_sunday()
+    {
+        var dates = WorkDates(Sunday);
+        var grid = InstallAvailability.Build([Day(Monday, "Carrollton", 1, 4)], [], dates, Sunday);
+
+        var weeks = InstallAvailability.Weeks(grid, Sunday);
+
+        Assert.Equal([Sunday, Sunday.AddDays(7), Sunday.AddDays(14)], weeks.Select(w => w.Start));
+        Assert.Equal(Monday, weeks[0].Days[0]);
+        Assert.Equal(Sunday.AddDays(8), weeks[1].Days[0]);
+        Assert.Equal(Sunday.AddDays(15), weeks[2].Days[0]);
+        Assert.Equal(grid.Days.Count, weeks.Sum(w => w.Days.Count));
+    }
+
+    [Fact]
+    public void Weeks_of_a_grid_without_areas_have_days_and_no_rows()
+    {
+        var weeks = InstallAvailability.Weeks(InstallAvailability.Build([], [], Dates(Friday, 8), Friday), Friday);
+        Assert.Equal([7, 1], weeks.Select(w => w.Days.Count));
+        Assert.All(weeks, w => Assert.Empty(w.Rows));
+    }
 }
