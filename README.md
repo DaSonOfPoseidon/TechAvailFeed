@@ -58,7 +58,7 @@ origin, so it needs no CORS. It is public at `https://techavail.actionjacksonins
 Access, except that the office network gets in without a login (the `access-bypass` label in `docker-compose.yml`).
 The LAN port (8097) skips Access too. It has four views:
 
-- **Capacity**: free hours per region and day, shaded by utilisation. A day opens one timeline row per technician
+- **Capacity**: free 2-hour booking slots per region and day, shaded by the share of slots booked. A day opens one timeline row per technician
   (shift, time off, booked work and free slots), with that day's unassigned work.
 - **Trends**: capacity over the coming days, and what happened to each day's morning plan (completed, canceled,
   rescheduled, pulled on the day) per region and technician.
@@ -79,9 +79,9 @@ header. Errors are `{"detail": "..."}`, with 422 for bad query values.
 |---|---|
 | `GET /health` | Service status and snapshot age (no auth) |
 | `GET /api/v1/filters` | Regions, skills, technicians and the VP regions (for `jeopardy.xlsx`) for filter dropdowns |
-| `GET /api/v1/calendar` | Capacity per day and region: available, booked, free and unassigned hours, utilisation |
+| `GET /api/v1/calendar` | Capacity per day and region: bookable, booked, free and net 2-hour slots, utilisation by slots, unassigned counts, plus the hour fields (`shift_h`, `available_h`, `booked_h`, `free_h`, `unassigned_h`, `net_h`) |
 | `GET /api/v1/calendar/{date}` | One day per technician: shifts, time off, booked work, free slots |
-| `GET /api/v1/kpis/capacity` | Daily capacity series (empty Sundays left out) plus totals per region |
+| `GET /api/v1/kpis/capacity` | Daily capacity series in slots (empty Sundays left out) plus totals per region |
 | `GET /api/v1/kpis/outcomes` | Completion, cancellation and reschedule rates per day (empty Sundays left out), region and technician |
 | `GET /api/v1/diagnostics` | Data-quality checks: double bookings, work outside shifts, stale open work, setup gaps, jobs with no skill or set in a region other than their address's |
 | `GET /api/v1/map` | Jobs and tickets as map points with rounded coordinates. Canceled work is left out; `completed=false` also hides completed work |
