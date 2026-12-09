@@ -377,7 +377,8 @@ public static class Availability
         foreach (var (techId, workDate) in keys)
         {
             var segments = shifts.GetValueOrDefault((techId, workDate), []);
-            var working = Subtract(Merge(segments.Select(s => (s.StartsAt, s.EndsAt))), closures);
+            var shift = Merge(segments.Select(s => (s.StartsAt, s.EndsAt)));
+            var working = Subtract(shift, closures);
             var techBlocks = busy.GetValueOrDefault(techId, []);
             List<(DateTime, DateTime)> span = [DaySpan(workDate)];
             var leave = Subtract(Merge(techBlocks.Where(b => b.Kind == "time_off").Select(b => (b.StartsAt, b.EndsAt))), closures);
@@ -414,7 +415,7 @@ public static class Availability
                     Math.Round((double)slots.Sum(s => s.OpenMinutes) / 60, 2),
                     work.Where(b => b.Kind == "job").Select(b => b.RefId).Distinct().Count(),
                     work.Where(b => b.Kind == "ticket").Select(b => b.RefId).Distinct().Count(),
-                    off.Count > 0 || (working.Count == 0 && Intersect(span, leave).Count > 0),
+                    off.Count > 0 || (shift.Count == 0 && Intersect(span, leave).Count > 0),
                     freeStarts.Count,
                     openings,
                     bookableStarts.Count

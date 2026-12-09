@@ -544,6 +544,19 @@ public class AvailabilityTests
     }
 
     [Fact]
+    public void A_closure_that_erases_the_shift_does_not_turn_time_off_outside_it_into_a_day_off()
+    {
+        Block[] blocks =
+        [
+            B("shift", Tuesday, "08:00", "17:00"),
+            B("time_off", Tuesday, "00:00", "23:59"),
+            Closure(Tuesday, "08:00", "17:00"),
+        ];
+        var day = Assert.Single(Availability.TechDays(blocks, Early));
+        Assert.Equal((false, 0.0), (day.OnTimeOff, day.AvailableHours));
+    }
+
+    [Fact]
     public void Time_off_with_no_shift_inside_a_closure_is_not_time_off()
     {
         Block[] blocks =

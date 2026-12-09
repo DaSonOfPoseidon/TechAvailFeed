@@ -24,7 +24,8 @@ reasoning that spans more than one member. Keep the two in step.
   tech's shift and leave, on both calendars, by timestamp, so a closure spanning days trims each one. A closed
   hour is not bookable and is not time off: a tech whose only time off falls inside a closure is not on time off,
   and a closure alone makes no tech day. A day it covers fully reads Closed in the install availability sheet
-  (not No Techs, which is PTO), has no Summary rows, and shows no available hours in the calendar, as a Sunday does.
+  (not No Techs, which is PTO), and shows no available hours in the calendar, as a Sunday does. It has no Summary
+  rows for techs, but an active unassigned job in it still gets its row (Available 0), as the job is demand.
   The closure is trimmed in `TechDays` and `FreeSlots`, before any region filter, so every reader sees the same days.
 - **Hours.** For one tech's day, available = shift − lunch − time off; booked is the jobs and tickets inside
   it; free is the usable slots (`FreeSlots`), so today's are clipped to now + the lead time.

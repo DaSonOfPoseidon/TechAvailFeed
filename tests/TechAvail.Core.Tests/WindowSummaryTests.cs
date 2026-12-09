@@ -54,6 +54,14 @@ public class WindowSummaryTests
     }
 
     [Fact]
+    public void An_unassigned_job_on_a_closed_day_still_gets_its_row()
+    {
+        var rows = Summary([B("shift", "08:00", "17:00"), B("job_unassigned", "08:00", "10:00", tech: ""), Closure("00:00", "23:59")]);
+        var row = Assert.Single(rows);
+        Assert.Equal((At(Thursday, "08:00"), 0, 1, -1), (row.Window, row.Available, row.Unassigned, row.Net));
+    }
+
+    [Fact]
     public void A_closure_from_noon_keeps_only_the_morning_rows()
     {
         var rows = Summary([B("shift", "08:00", "17:00"), Closure("12:00", "23:59")]);
