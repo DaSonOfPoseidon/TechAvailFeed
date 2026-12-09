@@ -399,6 +399,40 @@ public class CapacityExportTests
         }
     }
 
+    [DbFact]
+    public async Task A_company_closure_reads_closed_in_every_area_and_has_no_summary_rows()
+    {
+        using var db = new TestDatabase();
+        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
+        var wednesday = new DateOnly(2026, 10, 7);
+        Block Wednesday(Block b) => b with { WorkDate = wednesday, StartsAt = wednesday.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = wednesday.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
+        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
+        feed.Blocks.AddRange(
+            [
+                B("shift", "08:00", "17:00", "a", "North", "INS"),
+                B("shift", "08:00", "17:00", "b", "South", "INS"),
+                Wednesday(B("shift", "08:00", "17:00", "a", "North", "INS")),
+                Wednesday(B("shift", "08:00", "17:00", "b", "South", "INS")),
+                Wednesday(B("time_off", "00:00", "23:59", "a")),
+                Wednesday(B("closed", "00:00", "23:59", "", reference: "11967")),
+            ]
+        );
+        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
+        using var factory = new ApiFactory(db, Now);
+        using var wb = Open(await (await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx")).Content.ReadAsByteArrayAsync());
+        var ws = wb.Worksheet(CapacityExport.InstallSheet);
+        var header = ws.Column(1).CellsUsed().First(c => c.GetString() == "Area").Address.RowNumber;
+        Assert.Equal(["Tue 10/6", "Wed 10/7"], [ws.Cell(header, 2).GetText(), ws.Cell(header, 3).GetText()]);
+        foreach (var area in new[] { "North", "South" })
+        {
+            var row = ws.Column(1).CellsUsed().First(c => c.GetString() == area).WorksheetRow();
+            Assert.NotEqual(InstallAvailability.Closed, row.Cell(2).GetString());
+            Assert.Equal(InstallAvailability.Closed, row.Cell(3).GetString());
+        }
+        var summary = wb.Worksheet("Summary").RowsUsed().Skip(1).Select(r => r.Cell(1).GetDateTime()).Distinct();
+        Assert.Equal([new DateTime(2026, 10, 6)], summary);
+    }
+
     // The Summary lends like the grid: the filter picks the area shown, not the techs that lend to it.
     [DbFact]
     public async Task A_region_filter_still_borrows_techs_in_the_summary()

@@ -508,4 +508,111 @@ public class AvailabilityTests
         Block[] blocks = [B("job_business", Tuesday, "08:00", "10:00") with { Region = "North" }];
         Assert.Empty(Availability.Unassigned(blocks, Tuesday));
     }
+
+    static Block Closure(DateOnly day, string start, string end) => B("closed", day, start, end, tech: "");
+
+    static List<string> Starts(IEnumerable<DateTime> starts) => [.. starts.Select(w => w.ToString("HH:mm"))];
+
+    [Theory]
+    [InlineData("install", "shift")]
+    [InlineData("tc", "shift_tc")]
+    public void A_full_day_closure_leaves_the_shift_nothing_to_book(string calendar, string shift)
+    {
+        Block[] blocks = [B(shift, Tuesday, "08:00", "17:00"), Closure(Tuesday, "00:00", "23:59")];
+        var day = Assert.Single(Availability.TechDays(blocks, Early, calendar: calendar));
+        Assert.Equal(("t1", 0.0, 0.0, false), (day.TechId, day.ShiftHours, day.AvailableHours, day.OnTimeOff));
+        Assert.Empty(day.Shifts);
+        Assert.Empty(day.BookableWindowStarts);
+        Assert.Empty(day.FreeWindowStarts);
+        Assert.Empty(day.Free);
+        Assert.Empty(Availability.FreeSlots(blocks, Early, calendar: calendar));
+    }
+
+    [Fact]
+    public void Time_off_inside_a_closure_is_not_time_off()
+    {
+        Block[] blocks =
+        [
+            B("shift", Tuesday, "08:00", "17:00"),
+            B("time_off", Tuesday, "00:00", "23:59"),
+            Closure(Tuesday, "00:00", "23:59"),
+        ];
+        var day = Assert.Single(Availability.TechDays(blocks, Early));
+        Assert.False(day.OnTimeOff);
+        Assert.Empty(day.TimeOff);
+        Assert.Equal(0, day.TimeOffHours);
+    }
+
+    [Fact]
+    public void Time_off_with_no_shift_inside_a_closure_is_not_time_off()
+    {
+        Block[] blocks =
+        [
+            B("shift", Tuesday, "08:00", "17:00", tech: "t2"),
+            B("time_off", Tuesday, "00:00", "23:59"),
+            Closure(Tuesday, "00:00", "23:59"),
+        ];
+        var days = Availability.TechDays(blocks, Early);
+        Assert.Contains(days, d => d.TechId == "t1");
+        Assert.All(days, d => Assert.False(d.OnTimeOff));
+    }
+
+    [Fact]
+    public void Time_off_outside_a_closure_still_counts()
+    {
+        Block[] blocks =
+        [
+            B("shift", Tuesday, "08:00", "17:00"),
+            B("time_off", Tuesday, "08:00", "10:00"),
+            Closure(Tuesday, "15:00", "23:59"),
+        ];
+        var day = Assert.Single(Availability.TechDays(blocks, Early));
+        Assert.True(day.OnTimeOff);
+        Assert.Equal(2.0, day.TimeOffHours);
+    }
+
+    [Fact]
+    public void A_closure_from_noon_keeps_only_the_morning_windows()
+    {
+        Block[] blocks =
+        [
+            B("shift", Tuesday, "08:00", "17:00"),
+            B("time_off", Tuesday, "13:00", "17:00"),
+            Closure(Tuesday, "12:00", "23:59"),
+        ];
+        var day = Assert.Single(Availability.TechDays(blocks, Early));
+        Assert.Equal(["08:00", "10:00"], Starts(day.BookableWindowStarts));
+        Assert.Equal([("08:00", "12:00")], day.Shifts.Select(s => (s.Start.ToString("HH:mm"), s.End.ToString("HH:mm"))));
+        Assert.False(day.OnTimeOff);
+    }
+
+    [Fact]
+    public void A_closure_trims_each_day_it_spans()
+    {
+        var closure = Closure(Tuesday, "00:00", "23:59") with { EndsAt = At(Wednesday, "10:00") };
+        Block[] blocks = [B("shift", Tuesday, "08:00", "17:00"), B("shift", Wednesday, "08:00", "17:00"), closure];
+        var days = Availability.TechDays(blocks, Early);
+        Assert.Equal([(Tuesday, 0.0), (Wednesday, 7.0)], days.Select(d => (d.WorkDate, d.ShiftHours)));
+    }
+
+    [Fact]
+    public void A_closure_alone_makes_no_tech_day()
+    {
+        Assert.Empty(Availability.TechDays([Closure(Tuesday, "00:00", "23:59")], Early));
+        Block[] blocks = [B("shift", Wednesday, "08:00", "17:00"), Closure(Tuesday, "00:00", "23:59")];
+        Assert.Equal([Wednesday], Availability.TechDays(blocks, Early, Tuesday, Wednesday).Select(d => d.WorkDate));
+    }
+
+    [Fact]
+    public void A_closure_on_another_day_changes_nothing()
+    {
+        Block[] open = [B("shift", Tuesday, "08:00", "17:00")];
+        var with = Assert.Single(Availability.TechDays([.. open, Closure(Wednesday, "00:00", "23:59")], Early, Tuesday, Tuesday));
+        var without = Assert.Single(Availability.TechDays(open, Early, Tuesday, Tuesday));
+        Assert.Equal(
+            (without.ShiftHours, without.AvailableHours, string.Join(",", Starts(without.BookableWindowStarts))),
+            (with.ShiftHours, with.AvailableHours, string.Join(",", Starts(with.BookableWindowStarts)))
+        );
+        Assert.Equal(9.0, with.ShiftHours);
+    }
 }

@@ -44,6 +44,22 @@ public class WindowSummaryTests
         Assert.All(rows, r => Assert.Equal((1, 0, 1), (r.Available, r.Unassigned, r.Net)));
     }
 
+    static Block Closure(string start, string end) => B("closed", start, end, tech: "", region: "", skills: "");
+
+    [Fact]
+    public void A_closed_day_has_no_rows()
+    {
+        var rows = Summary([B("shift", "08:00", "17:00"), B("shift", "08:00", "17:00", "t2", "Columbia Core"), Closure("00:00", "23:59")]);
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public void A_closure_from_noon_keeps_only_the_morning_rows()
+    {
+        var rows = Summary([B("shift", "08:00", "17:00"), Closure("12:00", "23:59")]);
+        Assert.Equal([At(Thursday, "08:00"), At(Thursday, "10:00")], rows.Select(r => r.Window));
+    }
+
     [Fact]
     public void Unassigned_work_takes_the_first_window_it_overlaps()
     {

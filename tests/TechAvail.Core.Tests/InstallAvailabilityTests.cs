@@ -293,6 +293,33 @@ public partial class InstallAvailabilityTests
         );
     }
 
+    static Block TimeOff(DateOnly date, string tech) =>
+        Shift(date, "00:00", "23:59", tech) with { Kind = "time_off", Region = "", Skills = "" };
+
+    static Block Closure(DateOnly date, string start, string end) =>
+        Shift(date, start, end, "") with { Kind = "closed", TechName = "", Region = "", Skills = "", RefId = "11967" };
+
+    [Fact]
+    public void A_company_closure_closes_every_area_even_where_techs_have_time_off()
+    {
+        var blocks = new List<Block>
+        {
+            Shift(Friday, "08:00", "17:00", "a"),
+            Shift(Friday, "08:00", "17:00", "b") with { Region = "Columbia Core" },
+            Shift(Saturday, "08:00", "17:00", "a"),
+            Shift(Saturday, "08:00", "17:00", "b") with { Region = "Columbia Core" },
+            TimeOff(Friday, "a"),
+            Closure(Friday, "00:00", "23:59"),
+        };
+        var grid = GridFrom(blocks, Friday, Saturday);
+        Assert.Equal(["Carrollton", "Central MO"], grid.Rows.Select(r => r.Area));
+        Assert.All(grid.Rows, r => Assert.Equal(("Closed", "Open"), (r.Days[0].Status, r.Days[1].Status)));
+        Assert.Equal(
+            ["All areas have same day/next day availability with the following notes/exceptions:", "", "Friday 10/16", "All areas - Closed"],
+            grid.Exceptions
+        );
+    }
+
     [Fact]
     public void A_grid_with_no_install_techs_is_closed_everywhere()
     {
