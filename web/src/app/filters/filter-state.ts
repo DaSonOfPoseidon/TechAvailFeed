@@ -12,7 +12,7 @@ export type Patch = Record<string, string | number | null>;
 // empty value would mean no filter.
 export const noRegion = '(none)';
 
-// Unset values fall back to the API's own defaults. measure is a display choice only.
+// Unset values fall back to the API's own defaults, except regions (see regionsParam). measure is a display choice only.
 @Injectable({ providedIn: 'root' })
 export class FilterState {
   private readonly router = inject(Router);
