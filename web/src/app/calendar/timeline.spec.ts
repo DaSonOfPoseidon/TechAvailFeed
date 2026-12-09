@@ -12,6 +12,8 @@ const tech: TechDetail = {
   available_h: 8,
   booked_h: 2,
   free_h: 6,
+  bookable_slots: 4,
+  free_slots: 3,
   jobs: 1,
   tickets: 0,
   on_time_off: false,

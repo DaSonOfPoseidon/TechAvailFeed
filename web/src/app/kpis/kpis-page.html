@@ -18,22 +18,22 @@
     <app-error-panel [error]="capacity.error()" (retry)="capacity.reload()" />
   } @else if (capacity.value(); as data) {
     <div class="panel">
-      <h2>Hours per day</h2>
+      <h2>Slots per day</h2>
       <div
         class="chart"
         [appEchart]="capacityChart()"
         role="img"
-        aria-label="Booked, unassigned and free hours per day"
+        aria-label="Booked, unassigned and free slots per day"
       ></div>
       <h2>
-        {{ measure() === 'rate' ? 'Share of available time booked' : 'Booked of available hours' }}
+        {{ measure() === 'rate' ? 'Share of bookable slots booked' : 'Booked of bookable slots' }}
       </h2>
       <div
         class="chart short"
         [appEchart]="utilizationChart()"
         role="img"
         [attr.aria-label]="
-          measure() === 'rate' ? 'Utilisation per day' : 'Available and booked hours per day'
+          measure() === 'rate' ? 'Utilisation per day' : 'Bookable and booked slots per day'
         "
       ></div>
     </div>
@@ -43,7 +43,7 @@
         <thead>
           <tr>
             <th>Region</th>
-            <th>Available</th>
+            <th>Bookable</th>
             <th>Booked</th>
             <th>Free</th>
             <th>Utilised</th>
@@ -55,17 +55,17 @@
           @for (r of data.by_region; track r.region) {
             <tr>
               <td>{{ regionName(r.region) }}</td>
-              <td>{{ hours(r.available_h) }}</td>
-              <td>{{ hours(r.booked_h) }}</td>
-              <td>{{ hours(r.free_h) }}</td>
+              <td>{{ r.bookable_slots }}</td>
+              <td>{{ r.booked_slots }}</td>
+              <td>{{ r.free_slots }}</td>
               <td>
                 {{
                   measure() === 'rate'
                     ? percent(r.utilization)
-                    : hours(r.booked_h) + ' of ' + hours(r.available_h)
+                    : r.booked_slots + ' of ' + r.bookable_slots
                 }}
               </td>
-              <td>{{ r.unassigned_jobs + r.unassigned_tickets }} ({{ hours(r.unassigned_h) }})</td>
+              <td>{{ r.unassigned_jobs + r.unassigned_tickets }}</td>
               <td>{{ r.tech_days_off }}</td>
             </tr>
           }

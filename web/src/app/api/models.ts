@@ -31,14 +31,17 @@ export interface Capacity {
   available_h: number;
   booked_h: number;
   free_h: number;
+  // Booking windows: bookable lie wholly inside a tech's available time, free have no work in them.
+  bookable_slots: number;
+  booked_slots: number;
   free_slots: number;
-  free_hour_slots: number;
   jobs: number;
   tickets: number;
   unassigned_jobs: number;
   unassigned_tickets: number;
   unassigned_h: number;
   utilization: number | null;
+  net_slots: number;
   net_h: number;
 }
 
@@ -95,6 +98,8 @@ export interface TechDetail {
   available_h: number;
   booked_h: number;
   free_h: number;
+  bookable_slots: number;
+  free_slots: number;
   jobs: number;
   tickets: number;
   on_time_off: boolean;
@@ -119,14 +124,16 @@ export interface RegionTotal {
   available_h: number;
   booked_h: number;
   free_h: number;
+  bookable_slots: number;
+  booked_slots: number;
   free_slots: number;
-  free_hour_slots: number;
   jobs: number;
   tickets: number;
   unassigned_jobs: number;
   unassigned_tickets: number;
   unassigned_h: number;
   utilization: number | null;
+  net_slots: number;
   net_h: number;
   tech_days_off: number;
 }

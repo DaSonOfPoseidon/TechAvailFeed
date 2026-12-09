@@ -33,11 +33,11 @@
   } @else if (day.value(); as data) {
     <div class="totals">
       <div>
-        <strong class="num">{{ hours(data.totals.free_h) }}</strong> free
+        <strong class="num">{{ data.totals.free_slots }}</strong> free slots
       </div>
       <div>
-        <strong class="num">{{ hours(data.totals.booked_h) }}</strong> booked of
-        {{ hours(data.totals.available_h) }}
+        <strong class="num">{{ data.totals.booked_slots }}</strong> booked of
+        {{ data.totals.bookable_slots }} slots
       </div>
       <div>
         <strong class="num">{{ percent(data.totals.utilization) }}</strong> utilised
@@ -50,7 +50,7 @@
         <strong class="num">{{
           data.totals.unassigned_jobs + data.totals.unassigned_tickets
         }}</strong>
-        unassigned ({{ hours(data.totals.unassigned_h) }})
+        unassigned
       </div>
     </div>
 
@@ -87,7 +87,7 @@
             @if (tech.on_time_off) {
               Off
             } @else {
-              {{ hours(tech.free_h) }} free
+              {{ tech.free_slots }} free of {{ tech.bookable_slots }}
             }
           </span>
         </div>

@@ -7,7 +7,7 @@ import { Capacity, CalendarRange } from '../api/models';
 import { CalendarPage, rows } from './calendar-page';
 import { utilizationStep } from './utilization';
 
-function cap(free: number, utilization: number | null): Capacity {
+function cap(free: number, utilization: number | null, bookable = 5): Capacity {
   return {
     techs_on: 1,
     techs_off: 0,
@@ -15,14 +15,16 @@ function cap(free: number, utilization: number | null): Capacity {
     available_h: 8,
     booked_h: 8 - free,
     free_h: free,
-    free_slots: Math.floor(free / 2),
-    free_hour_slots: 0,
+    bookable_slots: bookable,
+    booked_slots: bookable - free,
+    free_slots: free,
     jobs: 1,
     tickets: 0,
     unassigned_jobs: 0,
     unassigned_tickets: 0,
     unassigned_h: 0,
     utilization,
+    net_slots: free,
     net_h: free,
   };
 }
@@ -54,7 +56,7 @@ describe('calendar rows', () => {
     expect(grid.map((r) => r.region)).toEqual(['No region', 'South', 'All regions']);
     expect(grid[0].cells[1]).toBeNull();
     expect(grid[0].filter).toBe('(none)');
-    expect(grid[1].cells.map((c) => c?.free_h)).toEqual([4, 2]);
+    expect(grid[1].cells.map((c) => c?.free_slots)).toEqual([4, 2]);
     expect(grid[2].filter).toBeNull();
   });
 
@@ -128,12 +130,12 @@ describe('secondary slots', () => {
         days: [
           {
             date: '2026-10-10',
-            totals: cap(0, null),
+            totals: cap(3, 0.5, 10),
             by_region: [
               { ...cap(0, 1), region: 'Central MO', secondary_slots: 3 },
-              { ...cap(6, 0.2), region: 'South', secondary_slots: 0 },
+              { ...cap(3, 0.4), region: 'South', secondary_slots: 0 },
               // No techs of its own that day: only the borrowed windows.
-              { ...cap(0, null), available_h: 0, region: 'West', secondary_slots: 2 },
+              { ...cap(0, null, 0), region: 'West', secondary_slots: 2 },
             ],
           },
         ],
@@ -146,32 +148,50 @@ describe('secondary slots', () => {
   const marks = (el: HTMLElement) =>
     [...el.querySelectorAll('td .secondary')].map((e) => e.textContent?.trim());
 
-  it('shows +N beside the free windows only in the jobs unit', async () => {
-    const jobs = (await render('/calendar?unit=jobs')).nativeElement as HTMLElement;
+  const tooltip = (page: { componentInstance: unknown }, cell: object) =>
+    (
+      page.componentInstance as {
+        tooltip(region: string, date: string, cell: object): string;
+      }
+    ).tooltip('Central MO', '2026-10-10', cell);
+
+  it('shows +N beside the free windows', async () => {
+    const el = (await render('/calendar')).nativeElement as HTMLElement;
     // The empty West cell keeps its dash, with the borrowed windows beside it.
-    expect(marks(jobs)).toEqual(['+3', '+2']);
-    expect(jobs.querySelector('.legend .secondary')?.parentElement?.textContent).toContain(
+    expect(marks(el)).toEqual(['+3', '+2']);
+    expect(el.querySelector('.legend .secondary')?.parentElement?.textContent).toContain(
       'secondary region',
     );
   });
 
-  it('shows no marker in the hours unit', async () => {
-    const page = await render('/calendar');
-    const hours = page.nativeElement as HTMLElement;
-    expect(marks(hours)).toEqual([]);
-    expect(hours.querySelector('.legend .secondary')).toBeNull();
+  it('ignores an old unit link', async () => {
+    const el = (await render('/calendar?unit=jobs')).nativeElement as HTMLElement;
+    expect(marks(el)).toEqual(['+3', '+2']);
+    expect(el.querySelector('mat-button-toggle-group[aria-label="Show"]')).toBeNull();
   });
 
-  it('names the borrowed slots in the tooltip in either unit, since free_slots no longer holds them', async () => {
-    for (const url of ['/calendar', '/calendar?unit=jobs']) {
-      TestBed.resetTestingModule();
-      const page = await render(url);
-      const tooltip = (
-        page.componentInstance as unknown as {
-          tooltip(region: string, date: string, cell: object): string;
-        }
-      ).tooltip('Central MO', '2026-10-10', { ...cap(0, 1), secondary_slots: 3 });
-      expect(tooltip).toContain('3 more 2-hour slots lent by techs whose secondary region');
-    }
+  it('names the borrowed slots in the tooltip, since free_slots no longer holds them', async () => {
+    const page = await render('/calendar');
+    expect(tooltip(page, { ...cap(0, 1), secondary_slots: 3 })).toContain(
+      '3 more 2-hour slots lent by techs whose secondary region',
+    );
+  });
+
+  it('counts slots in the cells and the tooltip, with a dash where nothing is bookable', async () => {
+    const page = await render('/calendar');
+    const el = page.nativeElement as HTMLElement;
+    const free = [...el.querySelectorAll('tbody td .free')].map((c) => c.textContent?.trim());
+    expect(free).toEqual(['0', '3', '—', '3']);
+    expect(el.querySelector('caption')?.textContent).toContain('Free booking windows');
+    const text = tooltip(page, cap(2, 0.6));
+    expect(text).toContain('2 free of 5 bookable 2-hour slots (60% booked)');
+    expect(text).not.toContain('1-hour');
+    expect(text).toContain('Nothing unassigned');
+  });
+
+  it('shades a cell by the share of its slots booked', async () => {
+    const el = (await render('/calendar')).nativeElement as HTMLElement;
+    const steps = [...el.querySelectorAll('tbody td')].map((c) => c.getAttribute('data-step'));
+    expect(steps).toEqual(['5', '2', '0', '3']);
   });
 });

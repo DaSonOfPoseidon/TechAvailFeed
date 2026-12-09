@@ -1,16 +1,6 @@
 <section class="page">
   <h1>Free capacity</h1>
-  <app-filter-bar [fields]="['region', 'regions', 'skill', 'start', 'days', 'calendar']">
-    <mat-button-toggle-group
-      hideSingleSelectionIndicator
-      aria-label="Show"
-      [value]="state.unit()"
-      (change)="state.set({ unit: $event.value })"
-    >
-      <mat-button-toggle value="hours">Hours</mat-button-toggle>
-      <mat-button-toggle value="jobs">Jobs</mat-button-toggle>
-    </mat-button-toggle-group>
-  </app-filter-bar>
+  <app-filter-bar [fields]="['region', 'regions', 'skill', 'start', 'days', 'calendar']" />
 
   @if (range.isLoading()) {
     <mat-progress-bar mode="indeterminate" />
@@ -22,10 +12,7 @@
       <div class="grid-scroll">
         <table class="grid num" [style.--days]="data.days.length">
           <caption class="sr-only">
-            {{
-              state.unit() === 'jobs' ? 'Free booking windows' : 'Free hours'
-            }}
-            per region and day
+            Free booking windows per region and day
           </caption>
           <thead>
             <tr>
@@ -56,19 +43,12 @@
                         [queryParams]="row.filter === null ? {} : { region: row.filter }"
                         queryParamsHandling="merge"
                       >
-                        @if (!cell.available_h) {
+                        @if (!cell.bookable_slots) {
                           <span class="free">—</span>
-                        } @else if (state.unit() === 'jobs') {
-                          <span class="free"
-                            >{{ cell.free_slots }}
-                            @if (cell.free_hour_slots) {
-                              <small class="hour-slots">+{{ cell.free_hour_slots }}</small>
-                            }
-                          </span>
                         } @else {
-                          <span class="free">{{ cell.free_h | number: '1.0-0' }}</span>
+                          <span class="free">{{ cell.free_slots }}</span>
                         }
-                        @if (state.unit() === 'jobs' && cell.secondary_slots) {
+                        @if (cell.secondary_slots) {
                           <span
                             class="secondary"
                             [attr.aria-label]="
@@ -99,22 +79,14 @@
         </table>
       </div>
       <div class="legend">
-        <span
-          >{{
-            state.unit() === 'jobs'
-              ? 'Free 2-hour slots (+1-hour openings for voice, equipment and MDU jobs)'
-              : 'Free hours'
-          }}, shaded by how much of the available time is booked:</span
-        >
+        <span>Free 2-hour slots, shaded by how much of the bookable slots are booked:</span>
         @for (s of steps; track s.label; let i = $index) {
           <span class="key"><i [attr.data-step]="i + 1"></i>{{ s.label }}</span>
         }
-        @if (state.unit() === 'jobs') {
-          <span class="key"
-            ><span class="secondary">+2</span>slots borrowed from techs whose secondary region this
-            is</span
-          >
-        }
+        <span class="key"
+          ><span class="secondary">+2</span>slots borrowed from techs whose secondary region this
+          is</span
+        >
         <span class="key"><span class="badge">2</span>unassigned work</span>
       </div>
     </div>

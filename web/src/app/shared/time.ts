@@ -51,10 +51,6 @@ export function percent(rate: number | null | undefined): string {
   return rate === null || rate === undefined ? '—' : `${Math.round(rate * 100)}%`;
 }
 
-export function hours(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : `${Math.round(value * 10) / 10}h`;
-}
-
 // Work or techs without a region come back with "".
 export function regionName(region: string): string {
   return region || 'No region';
