@@ -20,6 +20,12 @@ reasoning that spans more than one member. Keep the two in step.
   The range defaults to the shift dates. A day off counts on every calendar the tech has shifts on; a tech
   with no shifts at all stays on install (as before TC shifts were sent). A tech whose only shifts have no
   region is on no calendar. A day off belongs to the region the tech usually works in.
+- **Company closures.** A `closed` row (time off linked to no tech, '-All-' in MBS) takes its hours off every
+  tech's shift and leave, on both calendars, by timestamp, so a closure spanning days trims each one. A closed
+  hour is not bookable and is not time off: a tech whose only time off falls inside a closure is not on time off,
+  and a closure alone makes no tech day. A day it covers fully reads Closed in the install availability sheet
+  (not No Techs, which is PTO), has no Summary rows, and shows no available hours in the calendar, as a Sunday does.
+  The closure is trimmed in `TechDays` and `FreeSlots`, before any region filter, so every reader sees the same days.
 - **Hours.** For one tech's day, available = shift − lunch − time off; booked is the jobs and tickets inside
   it; free is the usable slots (`FreeSlots`), so today's are clipped to now + the lead time.
   booked + free ≤ available: a gap shorter than `MinMinutes` is neither.
@@ -43,7 +49,7 @@ reasoning that spans more than one member. Keep the two in step.
 - Availability is the share of an area's bookable booking windows still free (`FreeWindows /
   BookableWindows`). A tech with available time or a bookable window is working, and their share counts even
   when nothing is left, so an all-booked area reads 0%, Full. Share is null when no tech could take work
-  (No Techs, Closed).
+  (No Techs, Closed). Closed also covers a day a company closure leaves nothing to book.
 - Unassigned jobs and tickets use free windows, since each will land in an open slot if one exists. One takes
   the free booking windows overlapping the time it is scheduled for, all from one tech in its area: the tech
   with the most of them free, then the one with the fewest free that day, then by tech id. Longest jobs are
@@ -67,7 +73,7 @@ reasoning that spans more than one member. Keep the two in step.
   the counts, a window that starts before now plus the lead time is left out, so a late export can drop today's.
 - Exceptions text covers the same day and next day. A grid shorter than that speaks only for the days it
   has, and one that doesn't start today names its dates instead of "same day/next day". A day every area is
-  Closed (a Sunday, or no install techs anywhere) is one exception for all areas.
+  Closed (a Sunday, a company closure, or no install techs anywhere) is one exception for all areas.
 
 ### Secondary regions
 
