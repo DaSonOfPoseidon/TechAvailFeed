@@ -127,6 +127,17 @@ public class FeedParserTests
     }
 
     [Fact]
+    public void A_company_closure_parses_without_a_tech_or_region()
+    {
+        const string row =
+            "\"2026-09-29T09:15:02-05\",\"closed\",\"2026-09-29\",\"\",\"\","
+            + "\"2026-09-29 00:00\",\"2026-09-29 23:59\",\"11967\",\"\",\"\",\"\",\"\"\n";
+        var block = Parse(BlockHeader + row).Blocks[0];
+        Assert.Equal(("closed", "", "11967"), (block.Kind, block.TechId, block.RefId));
+        Assert.Equal(new DateTime(2026, 9, 29, 23, 59, 0), block.EndsAt);
+    }
+
+    [Fact]
     public void Unknown_block_kind_is_rejected() =>
         Assert.Contains("unknown kind", ParseError(BlockHeader + ShiftRow.Replace("\"shift\"", "\"meeting\"")));
 

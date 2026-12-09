@@ -55,6 +55,7 @@ public class SchemaTests
             + "SELECT 1, @kind, '2026-10-06', 't', 'T', '2026-10-06 09:00', '2026-10-06 10:00'";
         migrated.Execute(insert, new { kind = "job_business" });
         migrated.Execute(insert, new { kind = "ticket_business" });
+        migrated.Execute(insert, new { kind = "closed" });
         Assert.ThrowsAny<Exception>(() => migrated.Execute(insert, new { kind = "meeting" }));
     }
 

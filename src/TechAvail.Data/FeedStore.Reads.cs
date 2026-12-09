@@ -255,7 +255,7 @@ public sealed partial class FeedStore : IFeedReads
     // Jobs and tickets, on or off the calendar, for the outcome history. Business rows come too; Outcomes skips them.
     public List<Block> WorkBlocks(long snapshotId) =>
         Query(
-            $"SELECT {BlockFields} FROM blocks WHERE {AtSnapshot} AND kind NOT IN ('shift', 'shift_tc', 'time_off')",
+            $"SELECT {BlockFields} FROM blocks WHERE {AtSnapshot} AND kind NOT IN ('shift', 'shift_tc', 'time_off', 'closed')",
             ReadBlock,
             ("snapshot", snapshotId)
         );

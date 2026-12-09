@@ -187,6 +187,10 @@ public static class Availability
         BusyOn[calendar].Contains(block.Kind)
         && !(NotBusy.TryGetValue(block.Kind, out var statuses) && statuses.Contains(block.Status));
 
+    // A closure belongs to no tech: its hours come off every tech's shift and leave (docs/business-rules.md, Tech days).
+    static List<(DateTime Start, DateTime End)> Closures(IEnumerable<Block> blocks) =>
+        Merge(blocks.Where(b => b.Kind == "closed").Select(b => (b.StartsAt, b.EndsAt)));
+
     // Busy blocks are per tech, not per day: time off can span days. A shift with no region is a data
     // issue (Diagnostics' tech_no_region), not capacity: no region could book it.
     static (OrderedDictionary<(string, DateOnly), List<Block>>, OrderedDictionary<string, List<Block>>) Group(
@@ -229,12 +233,13 @@ public static class Availability
     )
     {
         var (shifts, busy) = Group(blocks, calendar);
+        var closures = Closures(blocks);
         var earliest = Earliest(now, leadMinutes);
         var minimum = TimeSpan.FromMinutes(minMinutes);
         var slots = new List<FreeSlot>();
         foreach (var ((techId, workDate), segments) in shifts)
         {
-            var working = Merge(segments.Select(s => (s.StartsAt, s.EndsAt)));
+            var working = Subtract(Merge(segments.Select(s => (s.StartsAt, s.EndsAt))), closures);
             var taken = busy.GetValueOrDefault(techId, []).Select(b => (b.StartsAt, b.EndsAt)).ToList();
             if (withLunch)
                 taken.Add(Lunch(workDate));
@@ -330,6 +335,7 @@ public static class Availability
     )
     {
         var (shifts, busy) = Group(blocks, calendar);
+        var closures = Closures(blocks);
         var scheduled = shifts.Keys.Select(k => k.Item1).ToHashSet();
         var onAny = blocks.Where(b => Calendars.Values.Contains(b.Kind)).Select(b => b.TechId).ToHashSet();
         bool Belongs(string techId) =>
@@ -371,10 +377,11 @@ public static class Availability
         foreach (var (techId, workDate) in keys)
         {
             var segments = shifts.GetValueOrDefault((techId, workDate), []);
-            var working = Merge(segments.Select(s => (s.StartsAt, s.EndsAt)));
+            var shift = Merge(segments.Select(s => (s.StartsAt, s.EndsAt)));
+            var working = Subtract(shift, closures);
             var techBlocks = busy.GetValueOrDefault(techId, []);
             List<(DateTime, DateTime)> span = [DaySpan(workDate)];
-            var leave = Merge(techBlocks.Where(b => b.Kind == "time_off").Select(b => (b.StartsAt, b.EndsAt)));
+            var leave = Subtract(Merge(techBlocks.Where(b => b.Kind == "time_off").Select(b => (b.StartsAt, b.EndsAt))), closures);
             var lunchTaken = Intersect(working, [Lunch(workDate)]);
             var off = Intersect(working, leave);
             var available = Subtract(working, Merge(lunchTaken.Concat(off)));
@@ -408,7 +415,7 @@ public static class Availability
                     Math.Round((double)slots.Sum(s => s.OpenMinutes) / 60, 2),
                     work.Where(b => b.Kind == "job").Select(b => b.RefId).Distinct().Count(),
                     work.Where(b => b.Kind == "ticket").Select(b => b.RefId).Distinct().Count(),
-                    off.Count > 0 || (working.Count == 0 && Intersect(span, leave).Count > 0),
+                    off.Count > 0 || (shift.Count == 0 && Intersect(span, leave).Count > 0),
                     freeStarts.Count,
                     openings,
                     bookableStarts.Count

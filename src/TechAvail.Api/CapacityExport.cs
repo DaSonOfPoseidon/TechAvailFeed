@@ -28,7 +28,7 @@ public static class CapacityExport
         (InstallAvailability.Limited, $"Under {InstallAvailability.LimitedBelow:0%} free"),
         (InstallAvailability.Full, "Shows 0% free: no booking windows left, or under half a percent"),
         (InstallAvailability.NoTechs, "The area's techs are all on time off (PTO)"),
-        (InstallAvailability.Closed, "No techs scheduled, or not a booking day (Sunday)"),
+        (InstallAvailability.Closed, "No tech is scheduled there, the company is closed, or it is not a booking day (Sunday)"),
     ];
 
     public static string AvailabilityNote(InstallGrid grid) =>
@@ -49,7 +49,7 @@ public static class CapacityExport
             "Status",
             $"Open: {InstallAvailability.LimitedBelow:0%} or more, as shown (whole percent). Limited: under "
                 + $"{InstallAvailability.LimitedBelow:0%}. Full: shows 0% (under half a percent free, or nothing left). No Techs: the area's "
-                + "techs are all on time off. Closed: no tech scheduled, or no booking windows that day (Sunday)."
+                + "techs are all on time off. Closed: no tech scheduled, a company closure, or no booking windows that day (Sunday)."
         ),
         (
             "Techs Available",

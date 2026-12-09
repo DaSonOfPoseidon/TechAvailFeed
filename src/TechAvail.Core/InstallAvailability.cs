@@ -30,7 +30,7 @@ public static class InstallAvailability
     // Every tech the area has that day is on time off (TechDay.OnTimeOff, which includes a day off with no shift).
     public const string NoTechs = "No Techs";
 
-    // No tech is scheduled there, or it isn't a booking day (Sunday).
+    // No tech is scheduled there, the company is closed, or it isn't a booking day (Sunday).
     public const string Closed = "Closed";
 
     // Any other territory is an area of its own, so a region MBS adds needs no change here. A rename goes in Renamed.
