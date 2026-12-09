@@ -62,18 +62,21 @@ public class CapacityTests
         Assert.Equal((2, 18.0, 16.0), (t.TechsOn, t.ShiftH, t.AvailableH));
         Assert.Equal((3.0, 1, 1), (t.BookedH, t.Jobs, t.Tickets));
         Assert.Equal(13, t.FreeH);
-        // a's job takes 8-10 and b's ticket 1-3; 5-7 is past both shifts.
-        Assert.Equal((6, 0), (t.FreeSlots, t.FreeHourSlots));
-        Assert.Equal(3, monday.ByRegion[0].FreeSlots);
+        // Each tech has four windows (8, 10, 1, 3); a's job takes 8-10 and b's ticket 1-3; 5-7 is past both shifts.
+        Assert.Equal((8, 6, 2), (t.BookableSlots, t.FreeSlots, t.BookedSlots));
+        Assert.Equal((3, 4, 1), (monday.ByRegion[0].FreeSlots, monday.ByRegion[0].BookableSlots, monday.ByRegion[0].BookedSlots));
         Assert.Equal((1, 1), (t.UnassignedJobs, t.UnassignedTickets));
         Assert.Equal((3.0, 10.0), (t.UnassignedH, t.NetH));
-        Assert.Equal(Math.Round(3.0 / 16, 3), t.Utilization);
+        Assert.Equal(4, t.NetSlots);
+        Assert.Equal(2, monday.ByRegion[0].NetSlots);
+        Assert.Equal(0.25, t.Utilization);
         Assert.Equal(["North", "South"], monday.ByRegion.Select(r => r.Region));
         // 10-12 and 13-17, minus u1.
         Assert.Equal(6 - 2, monday.ByRegion[0].NetH);
         // Tech a is off all of Tuesday; their usual region still gets the head count.
         Assert.Equal(1, tuesday.Totals.TechsOff);
         Assert.Null(tuesday.Totals.Utilization);
+        Assert.Equal((0, 0, 0, 0), (tuesday.Totals.BookableSlots, tuesday.Totals.BookedSlots, tuesday.Totals.FreeSlots, tuesday.Totals.NetSlots));
         Assert.Equal("North", tuesday.ByRegion[0].Region);
     }
 
@@ -104,6 +107,8 @@ public class CapacityTests
     {
         var north = CapacityRollup.RegionTotals(Build())[0];
         Assert.Equal(("North", 1, 2.0, 3), (north.Region, north.TechDaysOff, north.UnassignedH, north.FreeSlots));
+        Assert.Equal((4, 1, 0.25), (north.BookableSlots, north.BookedSlots, north.Utilization));
+        Assert.Equal(2, north.NetSlots);
     }
 
     [Fact]
@@ -129,6 +134,10 @@ public class CapacityTests
         // South gave 3 of its 3 windows away: the row drops them and the day's total still counts them.
         Assert.Equal(0, entries[0].ByRegion[2].FreeSlots);
         Assert.Equal(6, entries[0].Totals.FreeSlots);
+        // The lender's bookable drops with its free, so the window it lent isn't read as booked.
+        var south = entries[0].ByRegion[2];
+        Assert.Equal((1, 1, 1.0, 0), (south.BookableSlots, south.BookedSlots, south.Utilization, south.NetSlots));
+        Assert.Equal((8, 2), (entries[0].Totals.BookableSlots, entries[0].Totals.BookedSlots));
         Assert.All(entries[1].ByRegion, r => Assert.Equal(0, r.SecondarySlots));
     }
 

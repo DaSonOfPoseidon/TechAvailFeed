@@ -11,7 +11,6 @@ public static class Xlsx
     public const string Time = "yyyy-mm-dd hh:mm";
     public const string Clock = "h:mm AM/PM";
     public const string Stamp = "yyyy-mm-dd h:mm AM/PM";
-    public const string Hours = "0.00";
     public const string Percent = "0.0%";
 
     public sealed record Column(string Header, string? Format = null, int? Width = null);

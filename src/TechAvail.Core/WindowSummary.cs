@@ -19,13 +19,8 @@ public static class WindowSummary
     static TimeSpan Overlap(DateTime start, DateTime end, DateTime from, DateTime until) =>
         (end < until ? end : until) - (start > from ? start : from);
 
-    // Trouble calls run every day, so the TC calendar's Sunday uses the weekday windows.
     static IEnumerable<DateTime> Windows(DateOnly date, string calendar, DateTime earliest) =>
-        (
-            calendar == "tc" && date.DayOfWeek == DayOfWeek.Sunday
-                ? Availability.BookingWindows(date.AddDays(1)).Select(w => w.AddDays(-1))
-                : Availability.BookingWindows(date)
-        ).Where(w => w + Availability.WindowLength - (w > earliest ? w : earliest) >= MinOverlap);
+        Availability.BookingWindows(date, calendar).Where(w => w + Availability.WindowLength - (w > earliest ? w : earliest) >= MinOverlap);
 
     // Pass the days and demand of every area, filtered only by skill: a region filter picks the area shown, but techs of
     // other areas lend to it. A territory inside a group trims that area to the territory, as InstallAvailability does.

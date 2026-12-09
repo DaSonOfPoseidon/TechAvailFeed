@@ -27,7 +27,7 @@ public sealed class KpisController(IFeedReads store, ApiSettings settings, TimeP
             new CalendarController.Filters(region, skill, calendar),
             [
                 .. entries
-                    .Where(e => Kpis.Charted(e.Date, e.Totals is { AvailableH: 0, BookedH: 0, UnassignedH: 0 }))
+                    .Where(e => Kpis.Charted(e.Date, e.Totals is { BookableSlots: 0, BookedSlots: 0, UnassignedJobs: 0, UnassignedTickets: 0 }))
                     .Select(e => e.Totals.ForDate(e.Date)),
             ],
             CapacityRollup.RegionTotals(entries)

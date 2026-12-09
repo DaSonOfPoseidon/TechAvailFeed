@@ -135,7 +135,7 @@ public class CapacityExportTests
     public void Install_availability_is_the_first_sheet_laid_out_for_the_email()
     {
         static TechDay Day(int date, string region, int free, int bookable) =>
-            new(new DateOnly(2026, 10, date), "t", "T", region, "INS", [], [], [], [], 0, 0, 0, 0, 0, 0, 0, 0, false, free, 0, bookable);
+            new(new DateOnly(2026, 10, date), "t", "T", region, "INS", [], [], [], [], 0, 0, 0, 0, 0, 0, 0, 0, false, free, bookable);
 
         var start = new DateOnly(2026, 10, 16);
         var grid = InstallAvailability.Build(
@@ -227,7 +227,7 @@ public class CapacityExportTests
     public void Borrowed_cells_carry_no_star_and_read_their_own_percent()
     {
         static TechDay Tech(string region, string id, int bookable, int[] freeHours, params string[] secondary) =>
-            new(new DateOnly(2026, 10, 16), id, id, region, "INS", [], [], [], [], 0, 0, 0, 8, 0, 0, 0, 0, false, freeHours.Length, 0, bookable)
+            new(new DateOnly(2026, 10, 16), id, id, region, "INS", [], [], [], [], 0, 0, 0, 8, 0, 0, 0, 0, false, freeHours.Length, bookable)
             {
                 FreeWindowStarts = [.. freeHours.Select(h => new DateTime(2026, 10, 16, h, 0, 0))],
                 SecondaryRegions = secondary,
@@ -264,7 +264,7 @@ public class CapacityExportTests
         // Every area plus extra territories unavailable on both days: more lines than a row can show.
         List<TechDay> days =
         [
-            .. Enumerable.Range(0, 30).Select(i => new TechDay(new DateOnly(2026, 10, 16), $"t{i}", "T", $"Territory {i}", "INS", [], [], [], [], 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, 0)),
+            .. Enumerable.Range(0, 30).Select(i => new TechDay(new DateOnly(2026, 10, 16), $"t{i}", "T", $"Territory {i}", "INS", [], [], [], [], 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0)),
         ];
         var grid = InstallAvailability.Build(days, [], [new DateOnly(2026, 10, 16), new DateOnly(2026, 10, 17)], new DateOnly(2026, 10, 16));
         Assert.True(grid.Exceptions.Count * 15 > 409);

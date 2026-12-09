@@ -33,7 +33,6 @@ public sealed record TechDay(
     int Tickets,
     bool OnTimeOff,
     int FreeWindows,
-    int HourOpenings,
     int BookableWindows
 )
 {
@@ -68,14 +67,14 @@ public static class Availability
     static readonly int[] OldSaturdayWindows = [9, 11, 14, 16];
     public static readonly TimeSpan WindowLength = TimeSpan.FromHours(2);
 
-    // Voice install, equipment install and MDU.
-    public static readonly string[] OneHourSkills = ["VOI", "INH", "MDU"];
+    public static IEnumerable<DateTime> BookingWindows(DateOnly workDate) => BookingWindows(workDate, "install");
 
-    public static IEnumerable<DateTime> BookingWindows(DateOnly workDate) =>
+    // Trouble calls run every day, so the TC calendar's Sunday has the weekday windows.
+    public static IEnumerable<DateTime> BookingWindows(DateOnly workDate, string calendar) =>
         (
             workDate.DayOfWeek switch
             {
-                DayOfWeek.Sunday => [],
+                DayOfWeek.Sunday => calendar == "tc" ? WeekdayWindows : [],
                 DayOfWeek.Saturday => OldSaturday(workDate) ? OldSaturdayWindows : SaturdayWindows,
                 _ => WeekdayWindows,
             }
@@ -283,41 +282,27 @@ public static class Availability
         skills.Split(',').Any(s => codes.Contains(s.Trim().ToUpperInvariant()));
 
     // available must be merged and sorted.
-    public static (List<DateTime> FreeStarts, int Openings, List<DateTime> BookableStarts) Windows(
+    public static (List<DateTime> FreeStarts, List<DateTime> BookableStarts) Windows(
         DateOnly workDate,
         List<(DateTime Start, DateTime End)> available,
         IReadOnlyList<Block> work,
-        string techSkills,
-        DateTime now
+        DateTime now,
+        string calendar = "install"
     )
     {
         var earliest = Earliest(now, LeadMinutes);
-        var hourJobs = HasAnySkill(techSkills, OneHourSkills);
         List<DateTime> free = [];
         List<DateTime> bookable = [];
-        int openings = 0;
-        foreach (var start in BookingWindows(workDate).Where(s => s >= earliest))
+        foreach (var start in BookingWindows(workDate, calendar).Where(s => s >= earliest))
         {
             List<(DateTime, DateTime)> window = [(start, start + WindowLength)];
-            var open = Intersect(window, available);
-            // The feed can repeat a row; a repeat is still one piece of work.
-            var inside = work.Where(b => b.StartsAt < start + WindowLength && b.EndsAt > start)
-                .DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))
-                .ToList();
-            var wholly = Subtract(window, open).Count == 0;
-            if (wholly)
-                bookable.Add(start);
-            if (inside.Count == 0 && wholly)
+            if (Subtract(window, available).Count != 0)
+                continue;
+            bookable.Add(start);
+            if (!work.Any(b => b.StartsAt < start + WindowLength && b.EndsAt > start))
                 free.Add(start);
-            else if (
-                hourJobs
-                && inside is [{ Kind: "job" } job]
-                && HasAnySkill(job.Skills, OneHourSkills)
-                && Subtract(open, [(job.StartsAt, job.EndsAt)]).Any(g => g.End - g.Start >= TimeSpan.FromHours(1))
-            )
-                openings++;
         }
-        return (free, openings, bookable);
+        return (free, bookable);
     }
 
     static (DateTime, DateTime) DaySpan(DateOnly workDate)
@@ -391,7 +376,7 @@ public static class Availability
             var booked = Intersect(available, Merge(work.Select(b => (b.StartsAt, b.EndsAt))));
             var slots = free.GetValueOrDefault((techId, workDate), []);
             var info = segments.Count > 0 ? segments[0] : home.GetValueOrDefault(techId);
-            var (freeStarts, openings, bookableStarts) = Windows(workDate, available, work, info?.Skills ?? "", now);
+            var (freeStarts, bookableStarts) = Windows(workDate, available, work, now, calendar);
             days.Add(
                 new TechDay(
                     workDate,
@@ -417,7 +402,6 @@ public static class Availability
                     work.Where(b => b.Kind == "ticket").Select(b => b.RefId).Distinct().Count(),
                     off.Count > 0 || (shift.Count == 0 && Intersect(span, leave).Count > 0),
                     freeStarts.Count,
-                    openings,
                     bookableStarts.Count
                 )
                 {

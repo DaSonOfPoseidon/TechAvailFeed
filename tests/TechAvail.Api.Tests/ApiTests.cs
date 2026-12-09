@@ -162,10 +162,11 @@ public class ApiTests
         Assert.Equal(2, central["unassigned_jobs"]!.GetValue<int>());
         var rows = plain["by_region"]!.AsArray().Where(r => r!["region"]!.GetValue<string>() is "Columbia Core" or "Jefferson City Area").ToList();
         Assert.Equal(rows.Sum(r => r!["shift_h"]!.GetValue<double>()), central["shift_h"]!.GetValue<double>());
-        // Utilization is booked / available over the group's summed hours, not an average of the territories' rates.
-        var (booked, available) = (central["booked_h"]!.GetValue<double>(), central["available_h"]!.GetValue<double>());
-        Assert.Equal(rows.Sum(r => r!["booked_h"]!.GetValue<double>()), booked);
-        Assert.Equal(Math.Round(booked / available, 3), central["utilization"]!.GetValue<double>());
+        // Utilization is booked / bookable over the group's summed slots, not an average of the territories' rates.
+        var (booked, bookable) = (central["booked_slots"]!.GetValue<int>(), central["bookable_slots"]!.GetValue<int>());
+        Assert.Equal(rows.Sum(r => r!["booked_slots"]!.GetValue<int>()), booked);
+        Assert.Equal((2, 6), (booked, bookable));
+        Assert.Equal(Math.Round((double)booked / bookable, 3), central["utilization"]!.GetValue<double>());
         Assert.NotEqual(Math.Round(rows.Average(r => r!["utilization"]!.GetValue<double>()), 3), central["utilization"]!.GetValue<double>());
         Assert.Equal(plain["totals"]!.ToJsonString(), grouped["totals"]!.ToJsonString());
 
@@ -401,6 +402,7 @@ public class ApiTests
         var body = await api.Get("/api/v1/calendar/2026-10-06?region=North");
         var tech = Assert.Single(body["techs"]!.AsArray())!;
         Assert.Equal("a", tech["tech_id"]!.GetValue<string>());
+        Assert.Equal((3, 4), (tech["free_slots"]!.GetValue<int>(), tech["bookable_slots"]!.GetValue<int>()));
         Assert.Equal(["j1"], Strings(tech["work"], "ref_id"));
         // Now is 07:00, so the lead time doesn't clip the 10:00 start.
         Assert.Equal("2026-10-06T10:00:00", tech["free"]![0]!["open_from"]!.GetValue<string>());
@@ -434,7 +436,9 @@ public class ApiTests
         using var api = new Api(Blocks);
         var body = await api.Get("/api/v1/kpis/capacity?days=2");
         Assert.Equal(2, body["series"]!.AsArray().Count);
-        Assert.Equal(Math.Round(2.0 / 16, 3), body["series"]![0]!["utilization"]!.GetValue<double>());
+        // a's job takes one of the eight windows.
+        Assert.Equal(0.125, body["series"]![0]!["utilization"]!.GetValue<double>());
+        Assert.Equal((8, 1, 7), (body["series"]![0]!["bookable_slots"]!.GetValue<int>(), body["series"]![0]!["booked_slots"]!.GetValue<int>(), body["series"]![0]!["free_slots"]!.GetValue<int>()));
         Assert.Equal(["North", "South"], Strings(body["by_region"], "region"));
     }
 
@@ -609,6 +613,19 @@ public class ApiTests
         Assert.Equal(["double_booked"], Strings((await api.Get("/api/v1/diagnostics?check=double_booked"))["checks"], "id"));
         Assert.Equal((HttpStatusCode)422, await api.Status("/api/v1/diagnostics?group=nope"));
         Assert.Equal((HttpStatusCode)422, await api.Status("/api/v1/diagnostics?check=nope"));
+    }
+
+    [DbFact]
+    public async Task A_sunday_has_slots_on_the_tc_calendar_only()
+    {
+        var sunday = new DateOnly(2026, 10, 11);
+        static Block OnSunday(Block b, DateOnly day) =>
+            b with { WorkDate = day, StartsAt = day.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = day.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
+        using var api = new Api([OnSunday(B("shift_tc", "08:00", "19:00", "t", "North", "TC"), sunday), OnSunday(B("shift", "08:00", "19:00", "a", "North", "INS"), sunday)]);
+        var tc = (await api.Get("/api/v1/calendar/2026-10-11?calendar=tc"))["totals"]!;
+        Assert.Equal((5, 5, 0, 1), (tc["bookable_slots"]!.GetValue<int>(), tc["free_slots"]!.GetValue<int>(), tc["booked_slots"]!.GetValue<int>(), tc["techs_on"]!.GetValue<int>()));
+        var install = (await api.Get("/api/v1/calendar/2026-10-11"))["totals"]!;
+        Assert.Equal((0, 0, 0), (install["bookable_slots"]!.GetValue<int>(), install["free_slots"]!.GetValue<int>(), install["techs_on"]!.GetValue<int>()));
     }
 
     [DbFact]
