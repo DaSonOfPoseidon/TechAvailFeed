@@ -313,6 +313,29 @@ public partial class InstallAvailabilityTests
     }
 
     [Fact]
+    public void Nothing_is_lent_on_a_closed_date_by_the_sheet_or_the_calendar()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")];
+        HashSet<DateOnly> closed = [Friday];
+        Assert.Equal(4, CellOf(Lending(techs), "Carrollton").Borrowed);
+
+        var grid = InstallAvailability.Build(techs, [], Dates(Friday, 1), Friday, closedDates: closed);
+        Assert.Equal((0, 5), (CellOf(grid, "Carrollton").Borrowed, CellOf(grid, "Marshall").Free));
+
+        var calendar = InstallAvailability.LentWindows(techs, [], Dates(Friday, 1), true, techs.Select(t => t.Region), closedDates: closed);
+        Assert.Empty(calendar.Lent);
+        Assert.Empty(calendar.Given);
+    }
+
+    [Fact]
+    public void A_closed_date_does_not_stop_lending_on_another_date()
+    {
+        TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")];
+        var grid = InstallAvailability.Build(techs, [], Dates(Friday, 1), Friday, closedDates: new HashSet<DateOnly> { Saturday });
+        Assert.Equal(4, CellOf(grid, "Carrollton").Borrowed);
+    }
+
+    [Fact]
     public void A_region_filter_picks_the_cell_but_not_the_lenders()
     {
         TechDay[] techs = [FullArea("Carrollton"), SlowHome("m1", "Marshall", 5, "Carrollton")];

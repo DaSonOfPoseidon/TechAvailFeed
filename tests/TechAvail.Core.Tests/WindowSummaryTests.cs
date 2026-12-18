@@ -31,7 +31,7 @@ public class WindowSummaryTests
         var date = day ?? Thursday;
         var days = Availability.TechDays(blocks, now ?? Early, date, date);
         var demand = blocks.Where(b => b.Kind.EndsWith("_unassigned", StringComparison.Ordinal)).ToList();
-        return WindowSummary.Build(days, demand, [date], now ?? Early, region: region);
+        return WindowSummary.Build(days, demand, [date], now ?? Early, region: region, closedDates: Availability.ClosedDates(days));
     }
 
     static WindowRow Row(List<WindowRow> rows, string area, string hhmm) => rows.Single(r => r.Area == area && r.Window == At(r.Date, hhmm));
@@ -44,28 +44,39 @@ public class WindowSummaryTests
         Assert.All(rows, r => Assert.Equal((1, 0, 1), (r.Available, r.Unassigned, r.Net)));
     }
 
-    static Block Closure(string start, string end) => B("closed", start, end, tech: "", region: "", skills: "");
+    static Block Off(string tech, string region = "Carrollton") => B("time_off", "00:00", "23:59", tech, region, "");
 
     [Fact]
-    public void A_closed_day_has_no_rows()
+    public void A_closed_day_has_no_rows_for_techs_who_are_off()
     {
-        var rows = Summary([B("shift", "08:00", "17:00"), B("shift", "08:00", "17:00", "t2", "Columbia Core"), Closure("00:00", "23:59")]);
+        var rows = Summary([B("shift", "08:00", "17:00"), B("shift", "08:00", "17:00", "t2", "Columbia Core"), Off("t1"), Off("t2")]);
         Assert.Empty(rows);
     }
 
     [Fact]
     public void An_unassigned_job_on_a_closed_day_still_gets_its_row()
     {
-        var rows = Summary([B("shift", "08:00", "17:00"), B("job_unassigned", "08:00", "10:00", tech: ""), Closure("00:00", "23:59")]);
+        var rows = Summary([B("shift", "08:00", "17:00"), Off("t1"), B("job_unassigned", "08:00", "10:00", tech: "")]);
         var row = Assert.Single(rows);
         Assert.Equal((At(Thursday, "08:00"), 0, 1, -1), (row.Window, row.Available, row.Unassigned, row.Net));
     }
 
     [Fact]
-    public void A_closure_from_noon_keeps_only_the_morning_rows()
+    public void A_tech_working_on_a_closed_day_keeps_their_rows_and_the_others_add_none()
     {
-        var rows = Summary([B("shift", "08:00", "17:00"), Closure("12:00", "23:59")]);
-        Assert.Equal([At(Thursday, "08:00"), At(Thursday, "10:00")], rows.Select(r => r.Window));
+        List<Block> blocks = [B("shift", "08:00", "17:00", "worker", "Columbia Core")];
+        for (var i = 0; i < 9; i++)
+            blocks.AddRange([B("shift", "08:00", "17:00", $"off{i}"), Off($"off{i}")]);
+        var rows = Summary(blocks);
+        Assert.NotEmpty(rows);
+        Assert.All(rows, r => Assert.Equal(("Central MO", 1), (r.Area, r.Available)));
+    }
+
+    [Fact]
+    public void A_tech_off_on_a_normal_day_still_counts_as_scheduled()
+    {
+        var rows = Summary([B("shift", "08:00", "17:00"), Off("t1"), B("shift", "08:00", "17:00", "t2", "Columbia Core")]);
+        Assert.Contains(rows, r => r.Area == "Carrollton" && r.Available == 0);
     }
 
     [Fact]

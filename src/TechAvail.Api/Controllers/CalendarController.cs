@@ -86,7 +86,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         List<WorkRow> Unassigned
     );
 
-    internal (List<TechDay> Days, List<Block> Demand, List<CalendarEntry> Entries) CapacityFor(
+    internal (List<TechDay> Days, List<Block> Demand, List<CalendarEntry> Entries, HashSet<DateOnly> ClosedDates) CapacityFor(
         List<Block> blocks,
         DateOnly start,
         DateOnly end,
@@ -98,6 +98,8 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
     )
     {
         var found = Availability.TechDays(blocks, LocalNow(), start, end, calendar);
+        // Judged on every region's techs, before any filter, so a filtered view reads the same days as the sheet.
+        var closed = Availability.ClosedDates(found);
         var days = CapacityRollup.FilterDays(found, region, skill);
         var demand = CapacityRollup.UnassignedWork(blocks, start, end, region, skill, calendar);
         // Secondary regions are the install calendar's policy (docs/business-rules.md#secondary-regions). The lenders are
@@ -110,9 +112,9 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
                 ? (days, demand)
                 : (CapacityRollup.FilterDays(found, null, skill), CapacityRollup.UnassignedWork(blocks, start, end, null, skill, calendar));
             var regions = blocks.Where(b => b.Kind == "shift" && b.Region.Length > 0).Select(b => b.Region).Distinct();
-            lent = InstallAvailability.LentWindows(allDays, allDemand, Dates(start, end), grouped, regions, region);
+            lent = InstallAvailability.LentWindows(allDays, allDemand, Dates(start, end), grouped, regions, region, closed);
         }
-        return (days, demand, CapacityRollup.Entries(days, demand, start, end, grouped, lent));
+        return (days, demand, CapacityRollup.Entries(days, demand, start, end, grouped, lent), closed);
     }
 
     static IEnumerable<DateOnly> Dates(DateOnly start, DateOnly end)
@@ -129,7 +131,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         var grouped = Grouped(regions);
         var (blocks, snapshot) = Latest();
         var (from, to) = Window(start, days);
-        var (_, _, entries) = CapacityFor(blocks, from, to, region, skill, calendar, grouped, secondary: true);
+        var (_, _, entries, _) = CapacityFor(blocks, from, to, region, skill, calendar, grouped, secondary: true);
         return new RangeResponse(Info(snapshot), new Filters(region, skill, calendar), from, to, entries);
     }
 
@@ -140,7 +142,7 @@ public sealed class CalendarController(IFeedReads store, ApiSettings settings, T
         var grouped = Grouped(regions);
         CheckSpan(day, 1);
         var (blocks, snapshot) = Latest();
-        var (days, demand, entries) = CapacityFor(blocks, day, day, region, skill, calendar, grouped, secondary: true);
+        var (days, demand, entries, _) = CapacityFor(blocks, day, day, region, skill, calendar, grouped, secondary: true);
         var entry = entries.Single();
         return new DayResponse(
             Info(snapshot),

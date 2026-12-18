@@ -186,6 +186,22 @@ public static class Availability
         BusyOn[calendar].Contains(block.Kind)
         && !(NotBusy.TryGetValue(block.Kind, out var statuses) && statuses.Contains(block.Status));
 
+    // Off for the whole shift: nothing left to book, and not just a day with no shift.
+    public static bool IsOff(TechDay day) => day.OnTimeOff && day.AvailableHours == 0;
+
+    // A holiday is entered as time off on each tech, so a date counts as closed when this share of its scheduled techs
+    // is off (docs/business-rules.md, Closed days).
+    public const int ClosedPercent = 90;
+
+    public static HashSet<DateOnly> ClosedDates(IEnumerable<TechDay> days) =>
+        [
+            .. days
+                .Where(d => d.ShiftHours > 0)
+                .GroupBy(d => d.WorkDate)
+                .Where(g => g.Count(IsOff) * 100 >= g.Count() * ClosedPercent)
+                .Select(g => g.Key),
+        ];
+
     // A closure belongs to no tech: its hours come off every tech's shift and leave (docs/business-rules.md, Tech days).
     static List<(DateTime Start, DateTime End)> Closures(IEnumerable<Block> blocks) =>
         Merge(blocks.Where(b => b.Kind == "closed").Select(b => (b.StartsAt, b.EndsAt)));

@@ -399,38 +399,71 @@ public class CapacityExportTests
         }
     }
 
+    static readonly DateOnly Wednesday = new(2026, 10, 7);
+
+    static Block OnWednesday(Block b) =>
+        b with { WorkDate = Wednesday, StartsAt = Wednesday.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = Wednesday.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
+
+    static string CellText(IXLWorksheet ws, string area, int column) =>
+        ws.Column(1).CellsUsed().First(c => c.GetString() == area).WorksheetRow().Cell(column).GetString();
+
+    static void SeedWednesday(TestDatabase db, params Block[] extra)
+    {
+        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
+        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
+        feed.Blocks.AddRange(extra);
+        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
+    }
+
+    // A holiday is time off on every tech, however a view filters them.
     [DbFact]
-    public async Task A_company_closure_reads_closed_in_every_area_and_has_no_summary_rows()
+    public async Task A_day_every_tech_is_off_reads_closed_in_every_area_and_has_no_summary_rows()
     {
         using var db = new TestDatabase();
-        var generated = new DateTimeOffset(2026, 10, 6, 11, 5, 0, TimeSpan.Zero);
-        var wednesday = new DateOnly(2026, 10, 7);
-        Block Wednesday(Block b) => b with { WorkDate = wednesday, StartsAt = wednesday.ToDateTime(TimeOnly.FromDateTime(b.StartsAt)), EndsAt = wednesday.ToDateTime(TimeOnly.FromDateTime(b.EndsAt)) };
-        var feed = new ParsedFeed { Sha256 = "x", Format = "blocks", GeneratedAt = generated };
-        feed.Blocks.AddRange(
-            [
-                B("shift", "08:00", "17:00", "a", "North", "INS"),
-                B("shift", "08:00", "17:00", "b", "South", "INS"),
-                Wednesday(B("shift", "08:00", "17:00", "a", "North", "INS")),
-                Wednesday(B("shift", "08:00", "17:00", "b", "South", "INS")),
-                Wednesday(B("time_off", "00:00", "23:59", "a")),
-                Wednesday(B("closed", "00:00", "23:59", "", reference: "11967")),
-            ]
+        SeedWednesday(
+            db,
+            B("shift", "08:00", "17:00", "a", "North", "INS"),
+            B("shift", "08:00", "17:00", "b", "South", "INS"),
+            OnWednesday(B("shift", "08:00", "17:00", "a", "North", "INS")),
+            OnWednesday(B("shift", "08:00", "17:00", "b", "South", "INS")),
+            OnWednesday(B("time_off", "00:00", "23:59", "a")),
+            OnWednesday(B("time_off", "00:00", "23:59", "b"))
         );
-        new FeedStore(db.ConnectionString).Save("<1>", "email", null, null, null, generated, feed);
         using var factory = new ApiFactory(db, Now);
-        using var wb = Open(await (await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx")).Content.ReadAsByteArrayAsync());
-        var ws = wb.Worksheet(CapacityExport.InstallSheet);
-        var header = ws.Column(1).CellsUsed().First(c => c.GetString() == "Area").Address.RowNumber;
-        Assert.Equal(["Tue 10/6", "Wed 10/7"], [ws.Cell(header, 2).GetText(), ws.Cell(header, 3).GetText()]);
-        foreach (var area in new[] { "North", "South" })
+        var client = factory.CreateClient();
+        foreach (var url in new[] { "/api/v1/capacity.xlsx", "/api/v1/capacity.xlsx?region=North", "/api/v1/capacity.xlsx?skill=INS" })
         {
-            var row = ws.Column(1).CellsUsed().First(c => c.GetString() == area).WorksheetRow();
-            Assert.NotEqual(InstallAvailability.Closed, row.Cell(2).GetString());
-            Assert.Equal(InstallAvailability.Closed, row.Cell(3).GetString());
+            using var wb = Open(await (await client.GetAsync(url)).Content.ReadAsByteArrayAsync());
+            var ws = wb.Worksheet(CapacityExport.InstallSheet);
+            var header = ws.Column(1).CellsUsed().First(c => c.GetString() == "Area").Address.RowNumber;
+            Assert.Equal(["Tue 10/6", "Wed 10/7"], [ws.Cell(header, 2).GetText(), ws.Cell(header, 3).GetText()]);
+            foreach (var area in url.Contains("region=North") ? new[] { "North" } : ["North", "South"])
+            {
+                Assert.NotEqual(InstallAvailability.Closed, CellText(ws, area, 2));
+                Assert.Equal(InstallAvailability.Closed, CellText(ws, area, 3));
+            }
+            var summary = wb.Worksheet("Summary").RowsUsed().Skip(1).Select(r => r.Cell(1).GetDateTime()).Distinct();
+            Assert.Equal([new DateTime(2026, 10, 6)], summary);
         }
-        var summary = wb.Worksheet("Summary").RowsUsed().Skip(1).Select(r => r.Cell(1).GetDateTime()).Distinct();
-        Assert.Equal([new DateTime(2026, 10, 6)], summary);
+    }
+
+    // Closed is judged on every tech, so a skill filter that leaves only techs on time off still says No Techs.
+    [DbFact]
+    public async Task A_skill_filter_whose_techs_are_all_off_on_a_normal_day_reads_no_techs()
+    {
+        using var db = new TestDatabase();
+        List<Block> blocks =
+        [
+            OnWednesday(B("shift", "08:00", "17:00", "a", "North", "INS")),
+            OnWednesday(B("time_off", "00:00", "23:59", "a")),
+        ];
+        for (var i = 0; i < 9; i++)
+            blocks.Add(OnWednesday(B("shift", "08:00", "17:00", $"w{i}", "South", "VOI")));
+        blocks.Add(B("shift", "08:00", "17:00", "a", "North", "INS"));
+        SeedWednesday(db, [.. blocks]);
+        using var factory = new ApiFactory(db, Now);
+        using var wb = Open(await (await factory.CreateClient().GetAsync("/api/v1/capacity.xlsx?skill=INS")).Content.ReadAsByteArrayAsync());
+        Assert.Equal(InstallAvailability.NoTechs, CellText(wb.Worksheet(CapacityExport.InstallSheet), "North", 3));
     }
 
     // The Summary lends like the grid: the filter picks the area shown, not the techs that lend to it.

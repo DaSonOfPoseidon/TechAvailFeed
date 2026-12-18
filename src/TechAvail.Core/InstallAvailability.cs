@@ -27,10 +27,11 @@ public static class InstallAvailability
     public const string Limited = "Limited";
     public const string Full = "Full";
 
-    // Every tech the area has that day is on time off (TechDay.OnTimeOff, which includes a day off with no shift).
+    // Every tech the area has that day is on time off (TechDay.OnTimeOff, which includes a day off with no shift), on a day
+    // that isn't closed.
     public const string NoTechs = "No Techs";
 
-    // No tech is scheduled there, the company is closed, or it isn't a booking day (Sunday).
+    // No tech is scheduled there, nearly every tech is off (Availability.ClosedDates), or it isn't a booking day (Sunday).
     public const string Closed = "Closed";
 
     // Any other territory is an area of its own, so a region MBS adds needs no change here. A rename goes in Renamed.
@@ -79,13 +80,13 @@ public static class InstallAvailability
         return new(free, bookable, share, Status(Percent(free, bookable)));
     }
 
-    static AvailabilityCell DayCell(DateOnly date, List<TechDay> techs, int used)
+    static AvailabilityCell DayCell(DateOnly date, List<TechDay> techs, int used, bool closed)
     {
         if (!Availability.BookingWindows(date).Any())
             return Cell(0, 0, Closed);
         if (techs.Any(t => t.AvailableHours > 0 || t.BookableWindows > 0))
             return Cell(Math.Max(0, techs.Sum(t => t.FreeWindows) - used), techs.Sum(t => t.BookableWindows));
-        return Cell(0, 0, techs.Any(t => t.OnTimeOff) ? NoTechs : Closed);
+        return Cell(0, 0, !closed && techs.Any(t => t.OnTimeOff) ? NoTechs : Closed);
     }
 
     // Used: free windows taken per cell and day. Spare: every tech-day's windows still free. Unplaced: per cell and
@@ -171,9 +172,11 @@ public static class InstallAvailability
         HashSet<DateOnly> wanted,
         string? region,
         Func<string, string> keyOf,
+        IReadOnlySet<DateOnly>? closedDates = null,
         IEnumerable<string>? regions = null
     )
     {
+        closedDates ??= new HashSet<DateOnly>();
         // A territory filter inside a group shows only that territory's techs and work; other cells stay whole, since
         // their techs can lend to the shown one.
         bool Kept(string territory) => region is null || keyOf(territory) != keyOf(region) || InRegion(territory, region);
@@ -184,11 +187,13 @@ public static class InstallAvailability
             .ToDictionary(g => g.Key, g => g.ToList());
         var placement = Place(byCell, demand.Where(b => Kept(b.Region)), wanted, keyOf);
         AvailabilityCell Primary(string key, DateOnly date) =>
-            DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)));
+            DayCell(date, byCell.GetValueOrDefault((key, date), []), placement.Used.GetValueOrDefault((key, date)), closedDates.Contains(date));
         // Every cell with a row can borrow, whether or not a filter shows it, so the cells come from the untrimmed shifts
         // and a filter adds no borrower: otherwise an area with no shifts would borrow only when asked for.
         var cells = shifts.Select(d => keyOf(d.Region)).Concat(regions?.Select(keyOf) ?? []).ToHashSet();
-        return new Pass(byCell, Primary, SecondaryLending.Lend(placement.Spare, cells, keyOf, Primary, placement.Unplaced));
+        // Whoever works a closed day is on call, so their windows stay home.
+        var spare = placement.Spare.Where(o => !closedDates.Contains(o.Tech.WorkDate));
+        return new Pass(byCell, Primary, SecondaryLending.Lend(spare, cells, keyOf, Primary, placement.Unplaced));
     }
 
     // Lent: windows each calendar cell borrows from secondary techs (the sheet's Borrowed for that area and date).
@@ -203,11 +208,12 @@ public static class InstallAvailability
         IEnumerable<DateOnly> dates,
         bool grouped,
         IEnumerable<string> regions,
-        string? region = null
+        string? region = null,
+        IReadOnlySet<DateOnly>? closedDates = null
     )
     {
         Func<string, string> keyOf = grouped ? AreaFor : CurrentName;
-        var lending = Settle(techDays, demand, [.. dates], region, keyOf, regions).Lending;
+        var lending = Settle(techDays, demand, [.. dates], region, keyOf, closedDates, regions).Lending;
         bool Shown((string Key, DateOnly Date) cell) => region is null || InRegion(cell.Key, region) || cell.Key == keyOf(region);
         return new CalendarLending(
             lending.Lent.Where(l => Shown(l.Key)).ToDictionary(l => l.Key, l => l.Value.Count),
@@ -221,10 +227,11 @@ public static class InstallAvailability
         IEnumerable<Block> demand,
         IReadOnlyList<DateOnly> dates,
         DateOnly today,
-        string? region = null
+        string? region = null,
+        IReadOnlySet<DateOnly>? closedDates = null
     )
     {
-        var (byCell, primary, lending) = Settle(techDays, demand, [.. dates], region, AreaFor);
+        var (byCell, primary, lending) = Settle(techDays, demand, [.. dates], region, AreaFor, closedDates);
         List<string> areas = region is not null ? [AreaFor(region)] : [.. byCell.Keys.Select(k => k.Key).Distinct().Order(StringComparer.Ordinal)];
 
         List<AvailabilityRow> rows =

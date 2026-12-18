@@ -30,7 +30,8 @@ public static class WindowSummary
         IReadOnlyList<DateOnly> dates,
         DateTime now,
         string calendar = "install",
-        string? region = null
+        string? region = null,
+        IReadOnlySet<DateOnly>? closedDates = null
     )
     {
         var earliest = Availability.Earliest(now);
@@ -43,7 +44,9 @@ public static class WindowSummary
         var mdu = new Dictionary<Slot, HashSet<string>>();
         var unassigned = new Dictionary<Slot, int>();
 
-        foreach (var day in days.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate) && Kept(d.Region)))
+        // A tech who is off all shift on a closed date is not part of the day, so it adds no row.
+        bool Closed(TechDay day) => closedDates?.Contains(day.WorkDate) == true && Availability.IsOff(day);
+        foreach (var day in days.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate) && Kept(d.Region) && !Closed(d)))
         {
             var area = InstallAvailability.AreaFor(day.Region);
             var listed = day.SecondaryRegions.Select(InstallAvailability.AreaFor).Where(a => a != area).ToHashSet();
