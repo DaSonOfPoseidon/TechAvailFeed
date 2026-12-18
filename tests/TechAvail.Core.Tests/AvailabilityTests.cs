@@ -570,4 +570,17 @@ public class AvailabilityTests
         Assert.Empty(ClosedOf(blocks, "tc"));
         Assert.Equal([Tuesday], ClosedOf(blocks));
     }
+
+    [Fact]
+    public void A_closed_row_changes_nothing()
+    {
+        var open = Crew(3, 1);
+        Block[] closed = [.. open, B("closed", Tuesday, "00:00", "23:59", tech: "")];
+        Assert.Equal(
+            Availability.TechDays(open, Early).Select(d => (d.TechId, d.ShiftHours, d.AvailableHours, d.OnTimeOff)),
+            Availability.TechDays(closed, Early).Select(d => (d.TechId, d.ShiftHours, d.AvailableHours, d.OnTimeOff))
+        );
+        Assert.Equal(Availability.FreeSlots(open, Early).Count, Availability.FreeSlots(closed, Early).Count);
+        Assert.Empty(ClosedOf([.. closed]));
+    }
 }
