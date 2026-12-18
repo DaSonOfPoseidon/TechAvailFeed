@@ -160,6 +160,7 @@ diverges from Q778, which counts only a tech's own area. `Net` is `Available + S
   the loan. A borrower takes every tech its lenders can give, lowest tech id first. A tech lends once per window.
 - `Secondary` counts the techs a row borrowed; `Lent` those its own techs gave away, so a tech counts in one row only.
   A lent tech takes its MDU opening with it: the borrower's MDU column counts it and the lender's no longer does.
+- Nothing is lent on a closed date (see [Closed days](#availability)), so its rows have `Secondary` and `Lent` of 0, as on the install sheet.
 - A row with `Net` of 0 or less after lending reads FULL (red), as the install sheet's cells follow their percent.
 - A region filter shows one area's rows, but the lending uses every area's techs and work (the controller hands in
   all of them, and the dates come from them too), so an area filter shows the same rows as the unfiltered sheet. A territory filter inside a group trims

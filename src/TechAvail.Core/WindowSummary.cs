@@ -99,7 +99,7 @@ public static class WindowSummary
             .ThenBy(k => k.Area, StringComparer.Ordinal)
             .ThenBy(k => k.Window)
             .ToList();
-        var secondary = Lend(keys, available, unassigned);
+        var secondary = Lend(keys, available, unassigned, closedDates);
         var shown = region is null ? null : InstallAvailability.AreaFor(region);
         return
         [
@@ -126,11 +126,12 @@ public static class WindowSummary
     }
 
     // Rules: docs/business-rules.md#secondary-regions-in-the-summary. Only rows that exist borrow, or the lent tech
-    // would leave its home row and show nowhere.
+    // would leave its home row and show nowhere. A closed date lends nothing: whoever works it is on call.
     static Dictionary<Slot, (List<(Slot Home, string TechId)> Borrowed, HashSet<string> Lent)> Lend(
         List<Slot> keys,
         Dictionary<Slot, Dictionary<string, HashSet<string>>> available,
-        Dictionary<Slot, int> unassigned
+        Dictionary<Slot, int> unassigned,
+        IReadOnlySet<DateOnly>? closedDates
     )
     {
         var borrowed = keys.ToDictionary(k => k, _ => new List<(Slot Home, string TechId)>());
@@ -138,7 +139,7 @@ public static class WindowSummary
         int Net(Slot key) =>
             (available.GetValueOrDefault(key)?.Count ?? 0) + borrowed[key].Count - lent[key].Count - unassigned.GetValueOrDefault(key);
 
-        foreach (var window in keys.GroupBy(k => (k.Date, k.Window)))
+        foreach (var window in keys.Where(k => closedDates?.Contains(k.Date) != true).GroupBy(k => (k.Date, k.Window)))
         {
             var rows = window.ToList();
             var deficits = rows.Where(k => Net(k) <= 0).ToList();

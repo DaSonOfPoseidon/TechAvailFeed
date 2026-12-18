@@ -183,6 +183,18 @@ public class WindowSummaryTests
         Assert.Equal(1, Row(rows, "North", "10:00").Net);
     }
 
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(18, 0, 0)]
+    public void Nothing_is_lent_on_a_closed_date(int techsOff, int secondary, int lent)
+    {
+        List<Block> blocks = All(Free("s1", "South", "North"), Free("s2", "South"), [B("job_unassigned", "08:00", "10:00", tech: "", region: "North")]);
+        for (var i = 0; i < techsOff; i++)
+            blocks.AddRange([B("shift", "08:00", "17:00", $"off{i}"), Off($"off{i}")]);
+        var rows = Summary(blocks);
+        Assert.Equal((secondary, lent), (Row(rows, "North", "08:00").Secondary, Row(rows, "South", "08:00").Lent));
+    }
+
     [Fact]
     public void A_home_row_with_net_one_lends_nothing()
     {
