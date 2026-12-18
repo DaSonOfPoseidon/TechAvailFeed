@@ -57,8 +57,11 @@ public partial class InstallAvailabilityTests
         };
 
     // The grid built from real tech days, as the export does.
-    static InstallGrid GridFrom(List<Block> blocks, params DateOnly[] dates) =>
-        InstallAvailability.Build(Availability.TechDays(blocks, new DateTime(2026, 10, 1, 6, 0, 0)), [], dates, dates[0]);
+    static InstallGrid GridFrom(List<Block> blocks, params DateOnly[] dates)
+    {
+        var days = Availability.TechDays(blocks, new DateTime(2026, 10, 1, 6, 0, 0));
+        return InstallAvailability.Build(days, [], dates, dates[0], closedDates: Availability.ClosedDates(days));
+    }
 
     static AvailabilityRow Row(InstallGrid grid, string area) => grid.Rows.Single(r => r.Area == area);
 
@@ -303,11 +306,8 @@ public partial class InstallAvailabilityTests
     static Block TimeOff(DateOnly date, string tech) =>
         Shift(date, "00:00", "23:59", tech) with { Kind = "time_off", Region = "", Skills = "" };
 
-    static Block Closure(DateOnly date, string start, string end) =>
-        Shift(date, start, end, "") with { Kind = "closed", TechName = "", Region = "", Skills = "", RefId = "11967" };
-
     [Fact]
-    public void A_company_closure_closes_every_area_even_where_techs_have_time_off()
+    public void A_day_every_tech_is_off_reads_closed_in_every_area()
     {
         var blocks = new List<Block>
         {
@@ -316,7 +316,7 @@ public partial class InstallAvailabilityTests
             Shift(Saturday, "08:00", "17:00", "a"),
             Shift(Saturday, "08:00", "17:00", "b") with { Region = "Columbia Core" },
             TimeOff(Friday, "a"),
-            Closure(Friday, "00:00", "23:59"),
+            TimeOff(Friday, "b"),
         };
         var grid = GridFrom(blocks, Friday, Saturday);
         Assert.Equal(["Carrollton", "Central MO"], grid.Rows.Select(r => r.Area));
@@ -325,6 +325,33 @@ public partial class InstallAvailabilityTests
             ["All areas have same day/next day availability with the following notes/exceptions:", "", "Friday 10/16", "All areas - Closed"],
             grid.Exceptions
         );
+    }
+
+    [Fact]
+    public void An_area_entirely_off_on_a_normal_day_still_reads_no_techs()
+    {
+        var blocks = new List<Block> { Shift(Friday, "08:00", "17:00", "a"), TimeOff(Friday, "a") };
+        for (var i = 0; i < 9; i++)
+            blocks.Add(Shift(Friday, "08:00", "17:00", $"w{i}") with { Region = "Columbia Core" });
+        var grid = GridFrom(blocks, Friday);
+        Assert.Equal("No Techs", Row(grid, "Carrollton").Days[0].Status);
+    }
+
+    // An installer who is on call works the closed day: their area keeps its windows, the rest read Closed, and nothing
+    // is lent to the closed areas.
+    [Fact]
+    public void An_on_call_installer_on_a_closed_day_keeps_their_area_and_lends_nothing()
+    {
+        var blocks = new List<Block> { Shift(Friday, "08:00", "17:00", "oncall") with { Region = "Columbia Core", SecondaryRegions = "Carrollton" } };
+        for (var i = 0; i < 9; i++)
+        {
+            blocks.Add(Shift(Friday, "08:00", "17:00", $"off{i}"));
+            blocks.Add(TimeOff(Friday, $"off{i}"));
+        }
+        var grid = GridFrom(blocks, Friday);
+        Assert.Equal(("Closed", 0), (Row(grid, "Carrollton").Days[0].Status, Row(grid, "Carrollton").Days[0].Borrowed));
+        var columbia = Row(grid, "Central MO").Days[0];
+        Assert.Equal((4, 4), (columbia.Free, columbia.Bookable));
     }
 
     [Fact]

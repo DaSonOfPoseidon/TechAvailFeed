@@ -30,7 +30,8 @@ public static class WindowSummary
         IReadOnlyList<DateOnly> dates,
         DateTime now,
         string calendar = "install",
-        string? region = null
+        string? region = null,
+        IReadOnlySet<DateOnly>? closedDates = null
     )
     {
         var earliest = Availability.Earliest(now);
@@ -43,7 +44,9 @@ public static class WindowSummary
         var mdu = new Dictionary<Slot, HashSet<string>>();
         var unassigned = new Dictionary<Slot, int>();
 
-        foreach (var day in days.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate) && Kept(d.Region)))
+        // A tech who is off all shift on a closed date is not part of the day, so it adds no row.
+        bool Closed(TechDay day) => closedDates?.Contains(day.WorkDate) == true && Availability.IsOff(day);
+        foreach (var day in days.Where(d => d.Region.Length > 0 && wanted.Contains(d.WorkDate) && Kept(d.Region) && !Closed(d)))
         {
             var area = InstallAvailability.AreaFor(day.Region);
             var listed = day.SecondaryRegions.Select(InstallAvailability.AreaFor).Where(a => a != area).ToHashSet();
@@ -96,7 +99,7 @@ public static class WindowSummary
             .ThenBy(k => k.Area, StringComparer.Ordinal)
             .ThenBy(k => k.Window)
             .ToList();
-        var secondary = Lend(keys, available, unassigned);
+        var secondary = Lend(keys, available, unassigned, closedDates);
         var shown = region is null ? null : InstallAvailability.AreaFor(region);
         return
         [
@@ -123,11 +126,12 @@ public static class WindowSummary
     }
 
     // Rules: docs/business-rules.md#secondary-regions-in-the-summary. Only rows that exist borrow, or the lent tech
-    // would leave its home row and show nowhere.
+    // would leave its home row and show nowhere. A closed date lends nothing: whoever works it is on call.
     static Dictionary<Slot, (List<(Slot Home, string TechId)> Borrowed, HashSet<string> Lent)> Lend(
         List<Slot> keys,
         Dictionary<Slot, Dictionary<string, HashSet<string>>> available,
-        Dictionary<Slot, int> unassigned
+        Dictionary<Slot, int> unassigned,
+        IReadOnlySet<DateOnly>? closedDates
     )
     {
         var borrowed = keys.ToDictionary(k => k, _ => new List<(Slot Home, string TechId)>());
@@ -135,7 +139,7 @@ public static class WindowSummary
         int Net(Slot key) =>
             (available.GetValueOrDefault(key)?.Count ?? 0) + borrowed[key].Count - lent[key].Count - unassigned.GetValueOrDefault(key);
 
-        foreach (var window in keys.GroupBy(k => (k.Date, k.Window)))
+        foreach (var window in keys.Where(k => closedDates?.Contains(k.Date) != true).GroupBy(k => (k.Date, k.Window)))
         {
             var rows = window.ToList();
             var deficits = rows.Where(k => Net(k) <= 0).ToList();

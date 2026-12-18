@@ -21,7 +21,7 @@ public sealed class KpisController(IFeedReads store, ApiSettings settings, TimeP
         var (blocks, snapshot) = Latest();
         var (from, to) = Window(start, days);
         var calendarController = new CalendarController(Store, Settings, Clock);
-        var (_, _, entries) = calendarController.CapacityFor(blocks, from, to, region, skill, calendar, grouped);
+        var (_, _, entries, _) = calendarController.CapacityFor(blocks, from, to, region, skill, calendar, grouped);
         return new CapacityResponse(
             Info(snapshot),
             new CalendarController.Filters(region, skill, calendar),

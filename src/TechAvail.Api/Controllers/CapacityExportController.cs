@@ -19,11 +19,11 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
         // The install grid and the Summary keep every region's techs and work, since a tech in another area can lend
         // windows to the filtered one; they show only the filtered area. The dates come from those techs too, so a
         // filtered sheet keeps the Sunday the unfiltered one does.
-        var (allDays, allDemand, _) = calendars.CapacityFor(blocks, from, from.AddDays(Availability.ExportDays - 1), null, skill, calendar);
+        var (allDays, allDemand, _, closed) = calendars.CapacityFor(blocks, from, from.AddDays(Availability.ExportDays - 1), null, skill, calendar);
         var demand = region is null ? allDemand : calendars.CapacityFor(blocks, from, from.AddDays(Availability.ExportDays - 1), region, skill, calendar).Demand;
         var dates = Availability.ExportDates(from, allDays);
         var to = dates[^1];
-        var install = calendar == "install" ? InstallAvailability.Build(allDays, allDemand, dates, Today(), region) : null;
+        var install = calendar == "install" ? InstallAvailability.Build(allDays, allDemand, dates, Today(), region, closed) : null;
         var data = CapacityExport.Workbook(
             Settings.Tz,
             Clock.GetUtcNow(),
@@ -37,7 +37,7 @@ public sealed class CapacityExportController(IFeedReads store, ApiSettings setti
                 ["from"] = from,
                 ["to"] = to,
             },
-            WindowSummary.Build(allDays, allDemand, dates, LocalNow(), calendar, region),
+            WindowSummary.Build(allDays, allDemand, dates, LocalNow(), calendar, region, closed),
             [.. demand.Where(b => dates.Contains(b.WorkDate)).DistinctBy(b => (b.Kind, b.RefId, b.StartsAt, b.EndsAt))],
             install,
             from
