@@ -20,13 +20,17 @@ reasoning that spans more than one member. Keep the two in step.
   The range defaults to the shift dates. A day off counts on every calendar the tech has shifts on; a tech
   with no shifts at all stays on install (as before TC shifts were sent). A tech whose only shifts have no
   region is on no calendar. A day off belongs to the region the tech usually works in.
-- **Company closures.** A `closed` row (time off linked to no tech, '-All-' in MBS) takes its hours off every
-  tech's shift and leave, on both calendars, by timestamp, so a closure spanning days trims each one. A closed
-  hour is not bookable and is not time off: a tech whose only time off falls inside a closure is not on time off,
-  and a closure alone makes no tech day. A day it covers fully reads Closed in the install availability sheet
-  (not No Techs, which is PTO), and shows no available hours in the calendar, as a Sunday does. It has no Summary
-  rows for techs, but an active unassigned job in it still gets its row (Available 0), as the job is demand.
-  The closure is trimmed in `TechDays` and `FreeSlots`, before any region filter, so every reader sees the same days.
+- **Closed days.** A holiday is entered in MBS as time off on each tech, so the feed doesn't say it is one. A date is
+  closed when at least `Availability.ClosedPercent` (90) of its scheduled techs are off, in whole numbers (9 of 10 is
+  closed, 8 of 9 is not). A tech counts when it has a shift that day, and is off when it is on time off with nothing
+  left to book (`Availability.IsOff`): a tech off from noon, or a day off with no shift, doesn't change the share.
+  Each calendar is judged on its own techs, so a day most install techs are off can still show the TC on-call techs.
+  `CapacityFor` judges it on every region's techs before any region or skill filter, so a filtered view reads the same
+  days as the sheet; a skill whose techs are all off on a normal day still reads No Techs. A closed date reads Closed in
+  the install availability sheet (not No Techs, which is PTO), and the Summary has no rows for techs who are off, though
+  an active unassigned job in it still gets its row (Available 0), as the job is demand. Whoever works a closed day is on
+  call: their area keeps its windows and nothing is lent on that date. The calendar's hours don't change. A `closed` feed
+  row (MBS time off linked to no tech) is still parsed and stored, but nothing reads it.
 - **Hours.** For one tech's day, available = shift − lunch − time off; booked is the jobs and tickets inside
   it; free is the usable gaps (`FreeSlots`), so today's are clipped to now + the lead time.
   booked + free ≤ available: a gap shorter than `MinMinutes` is neither. The API still serves these hour
@@ -60,7 +64,8 @@ reasoning that spans more than one member. Keep the two in step.
 - Availability is the share of an area's bookable booking windows still free (`FreeWindows /
   BookableWindows`). A tech with available time or a bookable window is working, and their share counts even
   when nothing is left, so an all-booked area reads 0%, Full. Share is null when no tech could take work
-  (No Techs, Closed). Closed also covers a day a company closure leaves nothing to book.
+  (No Techs, Closed). Closed also covers a closed day (see Closed days), where an area with no one working reads Closed
+  instead of No Techs.
 - Unassigned jobs and tickets use free windows, since each will land in an open slot if one exists. One takes
   the free booking windows overlapping the time it is scheduled for, all from one tech in its area: the tech
   with the most of them free, then the one with the fewest free that day, then by tech id. Longest jobs are
@@ -86,7 +91,7 @@ reasoning that spans more than one member. Keep the two in step.
   the counts, a window that starts before now plus the lead time is left out, so a late export can drop today's.
 - Exceptions text covers the same day and next day. A grid shorter than that speaks only for the days it
   has, and one that doesn't start today names its dates instead of "same day/next day". A day every area is
-  Closed (a Sunday, a company closure, or no install techs anywhere) is one exception for all areas.
+  Closed (a Sunday, a closed day, or no install techs anywhere) is one exception for all areas.
 
 ### Secondary regions
 
@@ -97,7 +102,7 @@ replay of 296 historic cross-region jobs (2026-12-07).
 
 - **Borrowers** are areas (`AreaFor`, so a secondary region inside a group lends to the whole area) whose own techs are
   all filled or out: Full (0%), No Techs, or Closed on a booking day because no tech is scheduled. A Limited area does
-  not borrow, and nothing is lent on a Sunday. Borrowers are served in area-name order.
+  not borrow, and nothing is lent on a Sunday or a closed day. Borrowers are served in area-name order.
 - **Lenders** are tech-days from another area that list the borrower and have free windows left after the placement,
   most spare windows first, then tech id. A lender gives one window at a time (its earliest), and only while its home
   cell is Open and stays Open after the window goes, by the percent it shows. So a small home at exactly 30% gives
@@ -133,6 +138,7 @@ replay of 296 historic cross-region jobs (2026-12-07).
 
 `WindowSummary` is MBSReporter's Q778 (`region_availability_summary.sql`) on the feed's tech days.
 
+- A tech who is off all shift on a closed day adds no row (see Closed days).
 - A window gets a row when a tech is scheduled in it, has free time in it, or unassigned work falls in it.
   One with no tech left over once the unassigned work and any lending are placed reads FULL (see below).
 - A tech is scheduled in a window when their shift covers an hour of it that hasn't started (by the lead

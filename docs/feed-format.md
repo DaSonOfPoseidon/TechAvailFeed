@@ -11,7 +11,7 @@ Required columns (`FeedParser.BlockColumns` in `src/TechAvail.Core/Parsing/FeedP
 | Column | Meaning |
 |---|---|
 | `generated_at` | When the query ran (ISO 8601 with offset); used for delivery latency |
-| `kind` | `shift`, `shift_tc`, `job`, `ticket`, `time_off`, `job_moved`, `ticket_moved`, `job_unassigned`, `ticket_unassigned`, `job_business`, `ticket_business`, `closed`. `time_off` is sent only for techs with a live schedule in the window. `*_business` is assigned FIELDBUS work, sent only to block its tech's time (no unassigned or moved business rows). `closed` is a company-wide closure (MBS time off linked to no tech, shown as '-All-'): the tech and region are blank, and `ref_id` is the time-off id |
+| `kind` | `shift`, `shift_tc`, `job`, `ticket`, `time_off`, `job_moved`, `ticket_moved`, `job_unassigned`, `ticket_unassigned`, `job_business`, `ticket_business`, `closed`. `time_off` is sent only for techs with a live schedule in the window. `*_business` is assigned FIELDBUS work, sent only to block its tech's time (no unassigned or moved business rows). `closed` is a company-wide closure (MBS time off linked to no tech, shown as '-All-'): the tech and region are blank, and `ref_id` is the time-off id. It is still accepted, but nothing reads it: a holiday is read from the techs' own time off |
 | `work_date` | The schedule date |
 | `tech_id`, `tech_name` | Assigned tech (blank for `*_unassigned` and `closed`) |
 | `starts_at`, `ends_at` | Local timestamps |
